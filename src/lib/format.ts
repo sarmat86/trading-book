@@ -38,5 +38,6 @@ export const INSTRUMENT_TYPE_LABELS: Record<string, string> = {
   stock: "Akcja",
   commodity: "Surowiec",
   crypto: "Krypto",
+  cfd: "CFD",
   other: "Inne",
 };

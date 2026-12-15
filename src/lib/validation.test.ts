@@ -49,4 +49,8 @@ describe("parseInstrumentForm", () => {
     const r = parseInstrumentForm(form({ symbol: "eurusd", type: "forex", pipSize: "0,0001" }));
     expect(r).toMatchObject({ ok: true, data: { symbol: "EURUSD", pipSize: 0.0001 } });
   });
+  it("accepts the CFD type", () => {
+    const r = parseInstrumentForm(form({ symbol: "DE40", type: "cfd", pipSize: "1" }));
+    expect(r).toMatchObject({ ok: true, data: { type: "cfd" } });
+  });
 });

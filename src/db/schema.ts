@@ -19,6 +19,7 @@ export const INSTRUMENT_TYPES = [
   "stock",
   "commodity",
   "crypto",
+  "cfd",
   "other",
 ] as const;
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
