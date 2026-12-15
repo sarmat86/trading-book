@@ -19,7 +19,9 @@ import {
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_SCREENSHOT_BYTES,
+  MAX_TAG_POINTS,
   parseInstrumentForm,
+  parseTagPoints,
   parseTradeForm,
   type FieldErrors,
 } from "@/lib/validation";
@@ -130,6 +132,8 @@ export async function saveTag(_: ActionState, fd: FormData): Promise<ActionState
   const color = /^#[0-9a-f]{6}$/i.test(str(fd, "color")) ? str(fd, "color") : "#64748b";
   const groupId = id(fd, "groupId");
   const tagId = id(fd);
+  const points = parseTagPoints(str(fd, "points"));
+  if (points === "invalid") return { error: `Punkty muszą być liczbą całkowitą od -${MAX_TAG_POINTS} do ${MAX_TAG_POINTS}.` };
   const db = getDb();
   // SQLite treats NULL group ids as distinct, so check duplicates by hand.
   const dup = db
@@ -144,7 +148,7 @@ export async function saveTag(_: ActionState, fd: FormData): Promise<ActionState
     )
     .get();
   if (dup) return { error: `Tag „${name}” już jest w tej grupie.` };
-  const values = { name, color, groupId };
+  const values = { name, color, groupId, points };
   if (tagId) db.update(tags).set(values).where(eq(tags.id, tagId)).run();
   else db.insert(tags).values(values).run();
   revalidateAll();

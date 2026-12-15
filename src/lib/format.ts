@@ -45,3 +45,9 @@ export const CONTRACT_KIND_LABELS: Record<string, string> = {
   cfd: "CFD",
   spot: "Rzeczywisty",
 };
+
+/** Tag points with a sign: "+3", "−2", "0". */
+export function formatPoints(value: number | null | undefined) {
+  if (value == null) return "—";
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(value);
+}

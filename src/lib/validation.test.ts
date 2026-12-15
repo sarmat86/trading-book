@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDecimal, parseInstrumentForm, parseTradeForm } from "./validation";
+import { parseDecimal, parseInstrumentForm, parseTagPoints, parseTradeForm } from "./validation";
 
 const form = (entries: Record<string, string | string[]>) => {
   const fd = new FormData();
@@ -56,5 +56,19 @@ describe("parseInstrumentForm", () => {
   it("rejects an unknown contract kind", () => {
     const r = parseInstrumentForm(form({ symbol: "DE40", type: "index", contractKind: "futures", pipSize: "1" }));
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("parseTagPoints", () => {
+  it("reads whole numbers with a sign and treats empty as zero", () => {
+    expect(parseTagPoints("")).toBe(0);
+    expect(parseTagPoints("-3")).toBe(-3);
+    expect(parseTagPoints("+2")).toBe(2);
+    expect(parseTagPoints("−5")).toBe(-5);
+  });
+  it("rejects fractions, text and values out of range", () => {
+    expect(parseTagPoints("1,5")).toBe("invalid");
+    expect(parseTagPoints("abc")).toBe("invalid");
+    expect(parseTagPoints("101")).toBe("invalid");
   });
 });

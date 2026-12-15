@@ -56,6 +56,8 @@ export const tags = sqliteTable(
     }),
     name: text("name").notNull(),
     color: text("color").notNull().default("#64748b"),
+    // Score the tag adds to a trade: negative for mistakes, positive for good habits.
+    points: integer("points").notNull().default(0),
     archived: integer("archived", { mode: "boolean" }).notNull().default(false),
     createdAt: timestamp("created_at"),
   },

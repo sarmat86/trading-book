@@ -143,3 +143,14 @@ export const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   "image/gif": "gif",
 };
 export const MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024;
+
+export const MAX_TAG_POINTS = 100;
+
+/** Tag points from a form field: a whole number from -100 to 100, empty means 0. */
+export function parseTagPoints(value: string): number | "invalid" {
+  const text = value.trim().replace("−", "-");
+  if (text === "") return 0;
+  if (!/^[+-]?\d+$/.test(text)) return "invalid";
+  const n = Number(text);
+  return Math.abs(n) > MAX_TAG_POINTS ? "invalid" : n;
+}

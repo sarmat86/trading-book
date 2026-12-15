@@ -7,7 +7,7 @@ import { Gallery } from "@/components/gallery";
 import { Rating } from "@/components/rating";
 import { TagChip } from "@/components/tag-chip";
 import { getCurrency, getTrade } from "@/lib/data";
-import { formatDateTime, formatMoney, formatNumber, formatPips, resultClass } from "@/lib/format";
+import { formatDateTime, formatMoney, formatNumber, formatPips, formatPoints, resultClass } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Zagranie" };
 
@@ -31,6 +31,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
     ["Cena zamknięcia", formatNumber(trade.exitPrice)],
     ["Wielkość", `${formatNumber(trade.size)} lot`],
     ["Ocena", <Rating key="r" value={trade.rating} />],
+    ["Punkty tagów", <span key="s" className={`font-semibold ${resultClass(trade.tagScore)}`}>{formatPoints(trade.tagScore)}</span>],
   ];
 
   return (
@@ -55,7 +56,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </div>
 
-      <dl className="card grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="card grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-7">
         {facts.map(([k, v]) => (
           <div key={k}>
             <dt className="label">{k}</dt>
@@ -68,7 +69,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
         <div className="flex flex-wrap gap-1.5">
           {trade.tags.map((t) => (
             <Link key={t.id} href={`/?tag=${t.id}`} title="Pokaż zagrania z tym tagiem">
-              <TagChip name={t.name} color={t.color} />
+              <TagChip name={t.name} color={t.color} points={t.points} />
             </Link>
           ))}
         </div>

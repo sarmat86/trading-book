@@ -43,6 +43,7 @@ export type TagRow = {
   id: number;
   name: string;
   color: string;
+  points: number;
   groupId: number | null;
   archived: boolean;
   tradeCount: number;
@@ -58,6 +59,7 @@ export function listTagGroups(db: DB, opts: { includeArchived?: boolean } = {}):
       id: tags.id,
       name: tags.name,
       color: tags.color,
+      points: tags.points,
       groupId: tags.groupId,
       archived: tags.archived,
       tradeCount: usage.mapWith(Number),
@@ -133,18 +135,29 @@ export function listTrades(db: DB, filter: TradeFilter) {
     .all();
 
   const tagsByTrade = tagsForTrades(db, rows.map((r) => r.id));
-  return rows.map((r) => ({
-    ...r,
-    pips: calcPips(r.direction, r.entryPrice, r.exitPrice, r.pipSize),
-    tags: tagsByTrade.get(r.id) ?? [],
-  }));
+  return rows.map((r) => {
+    const tradeTagList = tagsByTrade.get(r.id) ?? [];
+    return {
+      ...r,
+      pips: calcPips(r.direction, r.entryPrice, r.exitPrice, r.pipSize),
+      tags: tradeTagList,
+      tagScore: tagScore(tradeTagList),
+    };
+  });
+}
+
+export type TradeTag = { id: number; name: string; color: string; points: number };
+
+/** A trade's tag score: the sum of its tags' points. */
+export function tagScore(list: Pick<TradeTag, "points">[]): number {
+  return list.reduce((sum, t) => sum + t.points, 0);
 }
 
 function tagsForTrades(db: DB, tradeIds: number[]) {
-  const map = new Map<number, { id: number; name: string; color: string }[]>();
+  const map = new Map<number, TradeTag[]>();
   if (tradeIds.length === 0) return map;
   const rows = db
-    .select({ tradeId: tradeTags.tradeId, id: tags.id, name: tags.name, color: tags.color })
+    .select({ tradeId: tradeTags.tradeId, id: tags.id, name: tags.name, color: tags.color, points: tags.points })
     .from(tradeTags)
     .innerJoin(tags, eq(tradeTags.tagId, tags.id))
     .leftJoin(tagGroups, eq(tags.groupId, tagGroups.id))
@@ -168,11 +181,19 @@ export type TradeSummary = {
   winRate: number | null;
   totalPips: number;
   avgRating: number | null;
+  /** Average tag score of trades that have at least one tag, or null. */
+  avgTagScore: number | null;
 };
 
-export function summarize(rows: Pick<TradeListItem, "profit" | "pips" | "rating">[]): TradeSummary {
-  let totalProfit = 0, wins = 0, losses = 0, totalPips = 0, ratingSum = 0, rated = 0;
+export function summarize(
+  rows: (Pick<TradeListItem, "profit" | "pips" | "rating" | "tagScore"> & { tags: unknown[] })[],
+): TradeSummary {
+  let totalProfit = 0, wins = 0, losses = 0, totalPips = 0, ratingSum = 0, rated = 0, scoreSum = 0, scored = 0;
   for (const r of rows) {
+    if (r.tags.length > 0) {
+      scoreSum += r.tagScore;
+      scored++;
+    }
     if (r.profit != null) {
       totalProfit += r.profit;
       if (r.profit > 0) wins++;
@@ -192,6 +213,7 @@ export function summarize(rows: Pick<TradeListItem, "profit" | "pips" | "rating"
     winRate: wins + losses > 0 ? wins / (wins + losses) : null,
     totalPips: Math.round(totalPips * 10) / 10,
     avgRating: rated > 0 ? ratingSum / rated : null,
+    avgTagScore: scored > 0 ? Math.round((scoreSum / scored) * 10) / 10 : null,
   };
 }
 
@@ -209,11 +231,33 @@ export function getTrade(db: DB, id: number) {
     .where(eq(screenshots.tradeId, id))
     .orderBy(asc(screenshots.position), asc(screenshots.createdAt))
     .all();
+  const tagList = tagsForTrades(db, [id]).get(id) ?? [];
   return {
     ...row.trade,
     instrument: row.instrument,
     pips: calcPips(row.trade.direction, row.trade.entryPrice, row.trade.exitPrice, row.instrument.pipSize),
-    tags: tagsForTrades(db, [id]).get(id) ?? [],
+    tags: tagList,
+    tagScore: tagScore(tagList),
     screenshots: shots,
   };
+}
+
+export type TagScorePoint = { id: number; openedAt: string; score: number; average: number };
+
+/**
+ * Tag scores of tagged trades, oldest first, each with the running average
+ * of the last `window` trades so the trend is easy to read.
+ */
+export function tagScoreTimeline(
+  rows: { id: number; openedAt: string; tagScore: number; tags: unknown[] }[],
+  window = 10,
+): TagScorePoint[] {
+  const tagged = rows
+    .filter((r) => r.tags.length > 0)
+    .sort((a, b) => a.openedAt.localeCompare(b.openedAt) || a.id - b.id);
+  return tagged.map((r, i) => {
+    const recent = tagged.slice(Math.max(0, i - window + 1), i + 1);
+    const average = recent.reduce((s, x) => s + x.tagScore, 0) / recent.length;
+    return { id: r.id, openedAt: r.openedAt, score: r.tagScore, average: Math.round(average * 10) / 10 };
+  });
 }

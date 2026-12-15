@@ -5,8 +5,9 @@ import { TagChip } from "@/components/tag-chip";
 import { TradeFilters } from "@/components/trade-filters";
 import { getCurrency, listInstruments, listTagGroups, listTrades } from "@/lib/data";
 import { parseFilter } from "@/lib/filters";
-import { formatDateTime, formatMoney, formatPercent, formatPips, resultClass } from "@/lib/format";
-import { summarize } from "@/lib/queries";
+import { TagScoreChart } from "@/components/tag-score-chart";
+import { formatDateTime, formatMoney, formatPercent, formatPips, formatPoints, resultClass } from "@/lib/format";
+import { summarize, tagScoreTimeline } from "@/lib/queries";
 
 export default function TradesPage({ searchParams }: PageProps<"/">) {
   return (
@@ -36,13 +37,17 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
     <>
       <TradeFilters key={JSON.stringify(filter)} filter={filter} instruments={instruments} tagGroups={tagGroups} />
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Zagrania" value={String(s.count)} />
         <Stat label="Wynik" value={formatMoney(s.totalProfit, currency)} className={resultClass(s.totalProfit)} />
         <Stat label="Pipsy" value={formatPips(s.totalPips)} className={resultClass(s.totalPips)} />
         <Stat label="Skuteczność" value={formatPercent(s.winRate)} hint={`${s.wins} zysk / ${s.losses} strata`} />
         <Stat label="Średnia ocena" value={s.avgRating == null ? "—" : s.avgRating.toFixed(1)} />
+        <Stat label="Śr. punkty tagów" value={formatPoints(s.avgTagScore)} className={resultClass(s.avgTagScore)}
+          hint="na zagranie z tagami" />
       </dl>
+
+      <TagScoreChart points={tagScoreTimeline(rows)} />
 
       {rows.length === 0 ? (
         <p className="card p-6 text-center text-slate-500">
@@ -56,6 +61,7 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
                 <th className="px-4 py-2 font-medium">Data</th>
                 <th className="px-4 py-2 font-medium">Instrument</th>
                 <th className="px-4 py-2 font-medium">Tagi</th>
+                <th className="px-4 py-2 text-right font-medium">Punkty</th>
                 <th className="px-4 py-2 text-right font-medium">Pipsy</th>
                 <th className="px-4 py-2 text-right font-medium">Wynik</th>
                 <th className="px-4 py-2 font-medium">Ocena</th>
@@ -78,6 +84,9 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
                     <div className="flex flex-wrap gap-1">
                       {t.tags.map((tag) => <TagChip key={tag.id} name={tag.name} color={tag.color} />)}
                     </div>
+                  </td>
+                  <td className={`px-4 py-2 text-right whitespace-nowrap ${resultClass(t.tagScore)}`}>
+                    {t.tags.length > 0 ? formatPoints(t.tagScore) : "—"}
                   </td>
                   <td className={`px-4 py-2 text-right whitespace-nowrap ${resultClass(t.pips)}`}>{formatPips(t.pips)}</td>
                   <td className={`px-4 py-2 text-right font-medium whitespace-nowrap ${resultClass(t.profit)}`}>

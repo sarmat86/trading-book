@@ -15,6 +15,13 @@
       "when": 1797340915523,
       "tag": "0001_instrument_contract_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797347743050,
+      "tag": "0002_tag_points",
+      "breakpoints": true
     }
   ]
 }

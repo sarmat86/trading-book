@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "@/db";
 import { instruments, tagGroups, tags, trades, tradeTags } from "@/db/schema";
 import { parseFilter } from "./filters";
-import { listTagGroups, listTrades, summarize } from "./queries";
+import { listTagGroups, listTrades, summarize, tagScoreTimeline } from "./queries";
 
 let db: DB;
 let ids: Record<string, number>;
@@ -12,9 +12,9 @@ beforeEach(() => {
   const eur = db.insert(instruments).values({ symbol: "EURUSD", type: "forex", pipSize: 0.0001 }).returning().get();
   const dax = db.insert(instruments).values({ symbol: "DE40", type: "index", pipSize: 1 }).returning().get();
   const setup = db.insert(tagGroups).values({ name: "Setup" }).returning().get();
-  const breakout = db.insert(tags).values({ name: "Breakout", groupId: setup.id }).returning().get();
+  const breakout = db.insert(tags).values({ name: "Breakout", groupId: setup.id, points: 2 }).returning().get();
   const pullback = db.insert(tags).values({ name: "Pullback", groupId: setup.id }).returning().get();
-  const fomo = db.insert(tags).values({ name: "FOMO" }).returning().get();
+  const fomo = db.insert(tags).values({ name: "FOMO", points: -3 }).returning().get();
 
   const t1 = db.insert(trades).values({
     instrumentId: eur.id, direction: "long", openedAt: "2026-12-01T09:00",
@@ -72,6 +72,23 @@ describe("summarize", () => {
     expect(s).toMatchObject({ count: 3, totalProfit: 600, wins: 2, losses: 1, totalPips: 0 });
     expect(s.winRate).toBeCloseTo(2 / 3);
     expect(s.avgRating).toBe(3.5);
+    // Tag scores: t1 = +2, t2 = 2 - 3 = -1, t3 = 0.
+    expect(s.avgTagScore).toBe(0.3);
+  });
+});
+
+describe("tag score", () => {
+  it("sums the points of a trade's tags", () => {
+    const byId = new Map(run({}).map((r) => [r.id, r.tagScore]));
+    expect(byId.get(ids.t1)).toBe(2);
+    expect(byId.get(ids.t2)).toBe(-1);
+    expect(byId.get(ids.t3)).toBe(0);
+  });
+
+  it("builds a timeline oldest first with a running average", () => {
+    const line = tagScoreTimeline(run({}), 2);
+    expect(line.map((p) => p.score)).toEqual([2, -1, 0]);
+    expect(line.map((p) => p.average)).toEqual([2, 0.5, -0.5]);
   });
 });
 

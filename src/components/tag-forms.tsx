@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { deleteTag, deleteTagGroup, moveTagGroup, saveTag, saveTagGroup, setTagArchived } from "@/app/actions";
 import type { TagRow } from "@/lib/queries";
+import { formatPoints } from "@/lib/format";
 import { TagChip } from "./tag-chip";
 
 const PALETTE = ["#2563eb", "#16a34a", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#64748b"];
@@ -28,6 +29,9 @@ export function TagForm({ groupId, groups, tag, onDone }: {
     <form ref={formRef} action={action} className="flex flex-wrap items-center gap-2">
       {tag && <input type="hidden" name="id" value={tag.id} />}
       <input name="name" className="input w-44" placeholder="Nowy tag" required defaultValue={tag?.name} />
+      <input name="points" type="number" step={1} min={-100} max={100} className="input w-20" placeholder="pkt"
+        title="Punkty tagu: ujemne za błędy, dodatnie za dobre nawyki" aria-label="Punkty"
+        defaultValue={tag && tag.points !== 0 ? tag.points : undefined} />
       <input type="hidden" name="color" value={color} />
       <span className="flex gap-1" role="radiogroup" aria-label="Kolor">
         {PALETTE.map((c) => (
@@ -64,6 +68,9 @@ export function TagItem({ tag, groups }: { tag: TagRow; groups: Group[] }) {
   return (
     <li className={`flex items-center gap-3 py-1.5 ${tag.archived ? "opacity-50" : ""}`}>
       <TagChip name={tag.name} color={tag.color} />
+      <span className={`w-12 text-xs font-medium ${tag.points > 0 ? "text-emerald-600" : tag.points < 0 ? "text-rose-600" : "text-slate-400"}`}>
+        {formatPoints(tag.points)} pkt
+      </span>
       <span className="text-xs text-slate-400">{tag.tradeCount} zagrań</span>
       <span className="ml-auto flex gap-1">
         <button className="btn-ghost" onClick={() => setEditing(true)}>Edytuj</button>
