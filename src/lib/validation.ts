@@ -1,4 +1,11 @@
-import { DIRECTIONS, INSTRUMENT_TYPES, type Direction, type InstrumentType } from "@/db/schema";
+import {
+  CONTRACT_KINDS,
+  DIRECTIONS,
+  INSTRUMENT_TYPES,
+  type ContractKind,
+  type Direction,
+  type InstrumentType,
+} from "@/db/schema";
 
 export type FieldErrors = Record<string, string>;
 export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors };
@@ -100,6 +107,7 @@ export type InstrumentInput = {
   symbol: string;
   name: string | null;
   type: InstrumentType;
+  contractKind: ContractKind;
   pipSize: number;
   notes: string | null;
 };
@@ -110,6 +118,8 @@ export function parseInstrumentForm(fd: FormData): Parsed<InstrumentInput> {
   if (!symbol) errors.symbol = "Podaj symbol.";
   const type = str(fd, "type") as InstrumentType;
   if (!INSTRUMENT_TYPES.includes(type)) errors.type = "Wybierz typ.";
+  const contractKind = str(fd, "contractKind") as ContractKind;
+  if (!CONTRACT_KINDS.includes(contractKind)) errors.contractKind = "Wybierz rodzaj kontraktu.";
   const pip = parseDecimal(str(fd, "pipSize"));
   if (pip === null || pip === "invalid" || pip <= 0) errors.pipSize = "Wielkość pipsa musi być liczbą większą od zera.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -119,6 +129,7 @@ export function parseInstrumentForm(fd: FormData): Parsed<InstrumentInput> {
       symbol,
       name: str(fd, "name") || null,
       type,
+      contractKind,
       pipSize: pip as number,
       notes: str(fd, "notes") || null,
     },

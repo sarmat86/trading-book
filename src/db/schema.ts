@@ -19,16 +19,20 @@ export const INSTRUMENT_TYPES = [
   "stock",
   "commodity",
   "crypto",
-  "cfd",
   "other",
 ] as const;
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
+
+// How the instrument is traded: a CFD on the underlying, or the asset itself.
+export const CONTRACT_KINDS = ["cfd", "spot"] as const;
+export type ContractKind = (typeof CONTRACT_KINDS)[number];
 
 export const instruments = sqliteTable("instruments", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   symbol: text("symbol").notNull().unique(),
   name: text("name"),
   type: text("type", { enum: INSTRUMENT_TYPES }).notNull().default("other"),
+  contractKind: text("contract_kind", { enum: CONTRACT_KINDS }).notNull().default("cfd"),
   // Price change that counts as one pip, e.g. 0.0001 for EURUSD, 1 for an index.
   pipSize: real("pip_size").notNull().default(0.0001),
   notes: text("notes"),

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { deleteInstrument, setInstrumentArchived } from "@/app/actions";
-import { formatNumber, INSTRUMENT_TYPE_LABELS } from "@/lib/format";
+import { CONTRACT_KIND_LABELS, formatNumber, INSTRUMENT_TYPE_LABELS } from "@/lib/format";
 import { InstrumentForm } from "./instrument-form";
 
 type Row = {
@@ -10,6 +10,7 @@ type Row = {
   symbol: string;
   name: string | null;
   type: string;
+  contractKind: string;
   pipSize: number;
   notes: string | null;
   archived: boolean;
@@ -32,7 +33,10 @@ export function InstrumentRow({ instrument: i }: { instrument: Row }) {
         {i.name}
         {i.notes && <span className="block text-xs text-slate-400">{i.notes}</span>}
       </span>
-      <span className="w-24 text-sm">{INSTRUMENT_TYPE_LABELS[i.type]}</span>
+      <span className="w-36 text-sm">
+        {INSTRUMENT_TYPE_LABELS[i.type]}
+        <span className="text-slate-500"> · {CONTRACT_KIND_LABELS[i.contractKind]}</span>
+      </span>
       <span className="w-28 text-sm text-slate-600">pips = {formatNumber(i.pipSize, 8)}</span>
       <span className="w-24 text-sm text-slate-500">{i.tradeCount} zagrań</span>
       <span className="flex gap-1">

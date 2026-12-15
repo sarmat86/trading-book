@@ -27,6 +27,7 @@ export function listInstruments(db: DB, opts: { includeArchived?: boolean } = {}
       symbol: instruments.symbol,
       name: instruments.name,
       type: instruments.type,
+      contractKind: instruments.contractKind,
       pipSize: instruments.pipSize,
       notes: instruments.notes,
       archived: instruments.archived,

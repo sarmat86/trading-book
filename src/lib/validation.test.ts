@@ -46,11 +46,15 @@ describe("parseTradeForm", () => {
 
 describe("parseInstrumentForm", () => {
   it("upper-cases the symbol", () => {
-    const r = parseInstrumentForm(form({ symbol: "eurusd", type: "forex", pipSize: "0,0001" }));
+    const r = parseInstrumentForm(form({ symbol: "eurusd", type: "forex", contractKind: "cfd", pipSize: "0,0001" }));
     expect(r).toMatchObject({ ok: true, data: { symbol: "EURUSD", pipSize: 0.0001 } });
   });
-  it("accepts the CFD type", () => {
-    const r = parseInstrumentForm(form({ symbol: "DE40", type: "cfd", pipSize: "1" }));
-    expect(r).toMatchObject({ ok: true, data: { type: "cfd" } });
+  it("keeps the contract kind apart from the type", () => {
+    const r = parseInstrumentForm(form({ symbol: "DE40", type: "index", contractKind: "cfd", pipSize: "1" }));
+    expect(r).toMatchObject({ ok: true, data: { type: "index", contractKind: "cfd" } });
+  });
+  it("rejects an unknown contract kind", () => {
+    const r = parseInstrumentForm(form({ symbol: "DE40", type: "index", contractKind: "futures", pipSize: "1" }));
+    expect(r.ok).toBe(false);
   });
 });

@@ -2,8 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { saveInstrument, type ActionState } from "@/app/actions";
-import { INSTRUMENT_TYPES } from "@/db/schema";
-import { INSTRUMENT_TYPE_LABELS } from "@/lib/format";
+import { CONTRACT_KINDS, INSTRUMENT_TYPES } from "@/db/schema";
+import { CONTRACT_KIND_LABELS, INSTRUMENT_TYPE_LABELS } from "@/lib/format";
 import { defaultPipSize } from "@/lib/pips";
 
 type Instrument = {
@@ -11,6 +11,7 @@ type Instrument = {
   symbol: string;
   name: string | null;
   type: string;
+  contractKind: string;
   pipSize: number;
   notes: string | null;
 };
@@ -19,6 +20,7 @@ type Instrument = {
 export function InstrumentForm({ instrument, onDone }: { instrument?: Instrument; onDone?: () => void }) {
   const [symbol, setSymbol] = useState(instrument?.symbol ?? "");
   const [type, setType] = useState(instrument?.type ?? "forex");
+  const [contractKind, setContractKind] = useState(instrument?.contractKind ?? "cfd");
   const [pipSize, setPipSize] = useState(String(instrument?.pipSize ?? ""));
   const [pipTouched, setPipTouched] = useState(!!instrument);
   const [name, setName] = useState(instrument?.name ?? "");
@@ -41,7 +43,7 @@ export function InstrumentForm({ instrument, onDone }: { instrument?: Instrument
   const shownPipSize = pipTouched ? pipSize : String(defaultPipSize(type, symbol));
 
   return (
-    <form action={action} className="grid grid-cols-2 gap-3 md:grid-cols-[8rem_1fr_9rem_8rem_1fr_auto] md:items-end">
+    <form action={action} className="grid grid-cols-2 gap-3 md:grid-cols-[8rem_1fr_9rem_8rem_8rem_1fr_auto] md:items-end">
       {instrument && <input type="hidden" name="id" value={instrument.id} />}
       <div>
         <label className="label" htmlFor={`symbol-${instrument?.id ?? "new"}`}>Symbol</label>
@@ -57,6 +59,14 @@ export function InstrumentForm({ instrument, onDone }: { instrument?: Instrument
         <select name="type" className="input" value={type} onChange={(e) => setType(e.target.value)}>
           {INSTRUMENT_TYPES.map((t) => (
             <option key={t} value={t}>{INSTRUMENT_TYPE_LABELS[t]}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="label">Kontrakt</label>
+        <select name="contractKind" className="input" value={contractKind} onChange={(e) => setContractKind(e.target.value)}>
+          {CONTRACT_KINDS.map((k) => (
+            <option key={k} value={k}>{CONTRACT_KIND_LABELS[k]}</option>
           ))}
         </select>
       </div>
