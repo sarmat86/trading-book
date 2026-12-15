@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Scan only src/ for classes: watching the whole project made every write to
+   data/ or .next/ (the database, dev logs) rebuild the CSS and reload the page. */
+@import "tailwindcss" source("..");
 
 @theme {
   --font-sans: var(--font-geist-sans);
