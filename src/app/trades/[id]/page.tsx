@@ -1,0 +1,94 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { DeleteTradeButton } from "@/components/delete-trade-button";
+import { Gallery } from "@/components/gallery";
+import { Rating } from "@/components/rating";
+import { TagChip } from "@/components/tag-chip";
+import { getCurrency, getTrade } from "@/lib/data";
+import { formatDateTime, formatMoney, formatNumber, formatPips, resultClass } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Zagranie" };
+
+export default function TradePage({ params }: PageProps<"/trades/[id]">) {
+  return (
+    <Suspense fallback={<p className="text-slate-500">Wczytywanie…</p>}>
+      <TradeDetails params={params} />
+    </Suspense>
+  );
+}
+
+async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [trade, currency] = await Promise.all([getTrade(Number(id)), getCurrency()]);
+  if (!trade) notFound();
+
+  const facts: [string, React.ReactNode][] = [
+    ["Otwarcie", formatDateTime(trade.openedAt)],
+    ["Zamknięcie", formatDateTime(trade.closedAt)],
+    ["Cena otwarcia", formatNumber(trade.entryPrice)],
+    ["Cena zamknięcia", formatNumber(trade.exitPrice)],
+    ["Wielkość", `${formatNumber(trade.size)} lot`],
+    ["Ocena", <Rating key="r" value={trade.rating} />],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex-1">
+          <Link href="/" className="text-sm text-slate-500 hover:underline">← Zagrania</Link>
+          <h1 className="mt-1 flex items-center gap-3 text-2xl font-semibold">
+            <span className="font-mono">{trade.instrument.symbol}</span>
+            <span className={`rounded px-2 py-0.5 text-sm font-medium text-white ${trade.direction === "long" ? "bg-emerald-600" : "bg-rose-600"}`}>
+              {trade.direction === "long" ? "LONG" : "SHORT"}
+            </span>
+          </h1>
+        </div>
+        <div className="text-right">
+          <p className={`text-2xl font-semibold ${resultClass(trade.profit)}`}>{formatMoney(trade.profit, currency)}</p>
+          <p className={`text-sm ${resultClass(trade.pips)}`}>{formatPips(trade.pips)} pips</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href={`/trades/${trade.id}/edit`} className="btn-secondary">Edytuj</Link>
+          <DeleteTradeButton id={trade.id} />
+        </div>
+      </div>
+
+      <dl className="card grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
+        {facts.map(([k, v]) => (
+          <div key={k}>
+            <dt className="label">{k}</dt>
+            <dd className="text-sm">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {trade.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {trade.tags.map((t) => (
+            <Link key={t.id} href={`/?tag=${t.id}`} title="Pokaż zagrania z tym tagiem">
+              <TagChip name={t.name} color={t.color} />
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <section className="card p-4">
+        <h2 className="label">Opis</h2>
+        {trade.description ? (
+          <p className="text-sm whitespace-pre-wrap">{trade.description}</p>
+        ) : (
+          <p className="text-sm text-slate-400">Brak opisu.</p>
+        )}
+      </section>
+
+      {trade.screenshots.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="label">Screenshoty</h2>
+          <Gallery ids={trade.screenshots.map((s) => s.id)} />
+        </section>
+      )}
+    </div>
+  );
+}

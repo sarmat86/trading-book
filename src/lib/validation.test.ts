@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { parseDecimal, parseInstrumentForm, parseTradeForm } from "./validation";
+
+const form = (entries: Record<string, string | string[]>) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(entries)) for (const x of [v].flat()) fd.append(k, x);
+  return fd;
+};
+
+describe("parseDecimal", () => {
+  it("accepts a Polish comma", () => expect(parseDecimal("1,0852")).toBe(1.0852));
+  it("treats empty as null", () => expect(parseDecimal("")).toBeNull());
+  it("rejects text", () => expect(parseDecimal("abc")).toBe("invalid"));
+});
+
+describe("parseTradeForm", () => {
+  const valid = {
+    instrumentId: "1", direction: "long", openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
+    entryPrice: "1.0850", exitPrice: "1.0870", size: "0,5", profit: "-123,45", rating: "4",
+    description: "  Wybicie  ", tagIds: ["2", "3", "2"],
+  };
+
+  it("parses a full trade", () => {
+    const r = parseTradeForm(form(valid));
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        instrumentId: 1, direction: "long", openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
+        entryPrice: 1.085, exitPrice: 1.087, size: 0.5, profit: -123.45, rating: 4,
+        description: "Wybicie", tagIds: [2, 3],
+      },
+    });
+  });
+
+  it("allows an open trade without exit, profit and rating", () => {
+    const r = parseTradeForm(form({ ...valid, closedAt: "", exitPrice: "", profit: "", rating: "" }));
+    expect(r.ok).toBe(true);
+  });
+
+  it("reports missing and invalid fields", () => {
+    const r = parseTradeForm(form({ ...valid, instrumentId: "", entryPrice: "", rating: "7", closedAt: "2026-12-14T10:00" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["closedAt", "entryPrice", "instrumentId", "rating"]);
+  });
+});
+
+describe("parseInstrumentForm", () => {
+  it("upper-cases the symbol", () => {
+    const r = parseInstrumentForm(form({ symbol: "eurusd", type: "forex", pipSize: "0,0001" }));
+    expect(r).toMatchObject({ ok: true, data: { symbol: "EURUSD", pipSize: 0.0001 } });
+  });
+});

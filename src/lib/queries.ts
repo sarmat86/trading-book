@@ -1,0 +1,218 @@
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
+import type { DB } from "@/db";
+import {
+  instruments,
+  screenshots,
+  settings,
+  tagGroups,
+  tags,
+  trades,
+  tradeTags,
+} from "@/db/schema";
+import type { TradeFilter } from "./filters";
+import { calcPips } from "./pips";
+
+export const DEFAULT_CURRENCY = "PLN";
+
+export function getCurrency(db: DB): string {
+  const row = db.select().from(settings).where(eq(settings.key, "currency")).get();
+  return row?.value ?? DEFAULT_CURRENCY;
+}
+
+export function listInstruments(db: DB, opts: { includeArchived?: boolean } = {}) {
+  const usage = sql<number>`(select count(*) from ${trades} where ${trades.instrumentId} = ${instruments.id})`;
+  return db
+    .select({
+      id: instruments.id,
+      symbol: instruments.symbol,
+      name: instruments.name,
+      type: instruments.type,
+      pipSize: instruments.pipSize,
+      notes: instruments.notes,
+      archived: instruments.archived,
+      tradeCount: usage.mapWith(Number),
+    })
+    .from(instruments)
+    .where(opts.includeArchived ? undefined : eq(instruments.archived, false))
+    .orderBy(asc(instruments.archived), asc(instruments.symbol))
+    .all();
+}
+
+export type TagRow = {
+  id: number;
+  name: string;
+  color: string;
+  groupId: number | null;
+  archived: boolean;
+  tradeCount: number;
+};
+export type TagGroupWithTags = { id: number | null; name: string; position: number; tags: TagRow[] };
+
+/** Tag groups in display order, plus a final "Bez grupy" group for ungrouped tags. */
+export function listTagGroups(db: DB, opts: { includeArchived?: boolean } = {}): TagGroupWithTags[] {
+  const groups = db.select().from(tagGroups).orderBy(asc(tagGroups.position), asc(tagGroups.name)).all();
+  const usage = sql<number>`(select count(*) from ${tradeTags} where ${tradeTags.tagId} = ${tags.id})`;
+  const tagRows: TagRow[] = db
+    .select({
+      id: tags.id,
+      name: tags.name,
+      color: tags.color,
+      groupId: tags.groupId,
+      archived: tags.archived,
+      tradeCount: usage.mapWith(Number),
+    })
+    .from(tags)
+    .where(opts.includeArchived ? undefined : eq(tags.archived, false))
+    .orderBy(asc(tags.archived), asc(tags.name))
+    .all();
+  const result: TagGroupWithTags[] = groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    position: g.position,
+    tags: tagRows.filter((t) => t.groupId === g.id),
+  }));
+  const ungrouped = tagRows.filter((t) => t.groupId === null);
+  if (ungrouped.length > 0 || groups.length === 0) {
+    result.push({ id: null, name: "Bez grupy", position: Number.MAX_SAFE_INTEGER, tags: ungrouped });
+  }
+  return result;
+}
+
+function filterConditions(f: TradeFilter): SQL[] {
+  const c: SQL[] = [];
+  if (f.instrumentId) c.push(eq(trades.instrumentId, f.instrumentId));
+  if (f.direction) c.push(eq(trades.direction, f.direction));
+  if (f.result === "win") c.push(gt(trades.profit, 0));
+  if (f.result === "loss") c.push(lt(trades.profit, 0));
+  if (f.from) c.push(gte(trades.openedAt, f.from));
+  // openedAt is "YYYY-MM-DDTHH:mm", so anything on the "to" day sorts below "YYYY-MM-DDU".
+  if (f.to) c.push(lte(trades.openedAt, `${f.to}U`));
+  if (f.minRating) c.push(gte(trades.rating, f.minRating));
+  if (f.tagIds.length > 0) {
+    c.push(sql`${trades.id} in (${tagMatchSubquery(f.tagIds, f.tagMode)})`);
+  }
+  return c;
+}
+
+function tagMatchSubquery(tagIds: number[], mode: "all" | "any") {
+  const ids = sql.join(
+    tagIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  return mode === "any"
+    ? sql`select ${tradeTags.tradeId} from ${tradeTags} where ${tradeTags.tagId} in (${ids})`
+    : sql`select ${tradeTags.tradeId} from ${tradeTags} where ${tradeTags.tagId} in (${ids}) group by ${tradeTags.tradeId} having count(distinct ${tradeTags.tagId}) = ${tagIds.length}`;
+}
+
+export type TradeListItem = Awaited<ReturnType<typeof listTrades>>[number];
+
+export function listTrades(db: DB, filter: TradeFilter) {
+  const conds = filterConditions(filter);
+  const rows = db
+    .select({
+      id: trades.id,
+      direction: trades.direction,
+      openedAt: trades.openedAt,
+      closedAt: trades.closedAt,
+      entryPrice: trades.entryPrice,
+      exitPrice: trades.exitPrice,
+      size: trades.size,
+      profit: trades.profit,
+      rating: trades.rating,
+      description: trades.description,
+      instrumentId: instruments.id,
+      symbol: instruments.symbol,
+      pipSize: instruments.pipSize,
+      screenshotCount: sql<number>`(select count(*) from ${screenshots} where ${screenshots.tradeId} = ${trades.id})`.mapWith(Number),
+    })
+    .from(trades)
+    .innerJoin(instruments, eq(trades.instrumentId, instruments.id))
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(trades.openedAt), desc(trades.id))
+    .all();
+
+  const tagsByTrade = tagsForTrades(db, rows.map((r) => r.id));
+  return rows.map((r) => ({
+    ...r,
+    pips: calcPips(r.direction, r.entryPrice, r.exitPrice, r.pipSize),
+    tags: tagsByTrade.get(r.id) ?? [],
+  }));
+}
+
+function tagsForTrades(db: DB, tradeIds: number[]) {
+  const map = new Map<number, { id: number; name: string; color: string }[]>();
+  if (tradeIds.length === 0) return map;
+  const rows = db
+    .select({ tradeId: tradeTags.tradeId, id: tags.id, name: tags.name, color: tags.color })
+    .from(tradeTags)
+    .innerJoin(tags, eq(tradeTags.tagId, tags.id))
+    .leftJoin(tagGroups, eq(tags.groupId, tagGroups.id))
+    .where(inArray(tradeTags.tradeId, tradeIds))
+    .orderBy(asc(sql`coalesce(${tagGroups.position}, 1e9)`), asc(tags.name))
+    .all();
+  for (const { tradeId, ...tag } of rows) {
+    const arr = map.get(tradeId) ?? [];
+    arr.push(tag);
+    map.set(tradeId, arr);
+  }
+  return map;
+}
+
+export type TradeSummary = {
+  count: number;
+  totalProfit: number;
+  wins: number;
+  losses: number;
+  /** Share of winning trades among trades with a non-zero result, 0–1, or null. */
+  winRate: number | null;
+  totalPips: number;
+  avgRating: number | null;
+};
+
+export function summarize(rows: Pick<TradeListItem, "profit" | "pips" | "rating">[]): TradeSummary {
+  let totalProfit = 0, wins = 0, losses = 0, totalPips = 0, ratingSum = 0, rated = 0;
+  for (const r of rows) {
+    if (r.profit != null) {
+      totalProfit += r.profit;
+      if (r.profit > 0) wins++;
+      else if (r.profit < 0) losses++;
+    }
+    if (r.pips != null) totalPips += r.pips;
+    if (r.rating != null) {
+      ratingSum += r.rating;
+      rated++;
+    }
+  }
+  return {
+    count: rows.length,
+    totalProfit: Math.round(totalProfit * 100) / 100,
+    wins,
+    losses,
+    winRate: wins + losses > 0 ? wins / (wins + losses) : null,
+    totalPips: Math.round(totalPips * 10) / 10,
+    avgRating: rated > 0 ? ratingSum / rated : null,
+  };
+}
+
+export function getTrade(db: DB, id: number) {
+  const row = db
+    .select({ trade: trades, instrument: instruments })
+    .from(trades)
+    .innerJoin(instruments, eq(trades.instrumentId, instruments.id))
+    .where(eq(trades.id, id))
+    .get();
+  if (!row) return null;
+  const shots = db
+    .select()
+    .from(screenshots)
+    .where(eq(screenshots.tradeId, id))
+    .orderBy(asc(screenshots.position), asc(screenshots.createdAt))
+    .all();
+  return {
+    ...row.trade,
+    instrument: row.instrument,
+    pips: calcPips(row.trade.direction, row.trade.entryPrice, row.trade.exitPrice, row.instrument.pipSize),
+    tags: tagsForTrades(db, [id]).get(id) ?? [],
+    screenshots: shots,
+  };
+}

@@ -1,0 +1,256 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { and, eq, inArray, isNull, max, ne } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getDb, uploadPath, UPLOADS_DIR } from "@/db";
+import {
+  instruments,
+  screenshots,
+  settings,
+  tagGroups,
+  tags,
+  trades,
+  tradeTags,
+} from "@/db/schema";
+import {
+  ALLOWED_IMAGE_TYPES,
+  MAX_SCREENSHOT_BYTES,
+  parseInstrumentForm,
+  parseTradeForm,
+  type FieldErrors,
+} from "@/lib/validation";
+
+export type ActionState = { ok?: boolean; error?: string; errors?: FieldErrors } | null;
+
+const str = (fd: FormData, key: string) => {
+  const v = fd.get(key);
+  return typeof v === "string" ? v.trim() : "";
+};
+const id = (fd: FormData, key = "id") => {
+  const n = Number(fd.get(key));
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+const isUniqueError = (e: unknown) =>
+  e instanceof Error && "code" in e && String((e as { code: unknown }).code).startsWith("SQLITE_CONSTRAINT_UNIQUE");
+
+function revalidateAll() {
+  revalidatePath("/", "layout");
+}
+
+// ---------- Instruments ----------
+
+export async function saveInstrument(_: ActionState, fd: FormData): Promise<ActionState> {
+  const parsed = parseInstrumentForm(fd);
+  if (!parsed.ok) return { errors: parsed.errors, error: Object.values(parsed.errors)[0] };
+  const db = getDb();
+  const instrumentId = id(fd);
+  try {
+    if (instrumentId) db.update(instruments).set(parsed.data).where(eq(instruments.id, instrumentId)).run();
+    else db.insert(instruments).values(parsed.data).run();
+  } catch (e) {
+    if (isUniqueError(e)) return { error: `Instrument ${parsed.data.symbol} już istnieje.` };
+    throw e;
+  }
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function setInstrumentArchived(fd: FormData) {
+  const instrumentId = id(fd);
+  if (!instrumentId) return;
+  getDb()
+    .update(instruments)
+    .set({ archived: str(fd, "archived") === "true" })
+    .where(eq(instruments.id, instrumentId))
+    .run();
+  revalidateAll();
+}
+
+export async function deleteInstrument(fd: FormData) {
+  const instrumentId = id(fd);
+  if (!instrumentId) return;
+  const db = getDb();
+  const used = db.select({ id: trades.id }).from(trades).where(eq(trades.instrumentId, instrumentId)).get();
+  if (!used) db.delete(instruments).where(eq(instruments.id, instrumentId)).run();
+  revalidateAll();
+}
+
+// ---------- Tags ----------
+
+export async function saveTagGroup(_: ActionState, fd: FormData): Promise<ActionState> {
+  const name = str(fd, "name");
+  if (!name) return { error: "Podaj nazwę grupy." };
+  const db = getDb();
+  const groupId = id(fd);
+  try {
+    if (groupId) db.update(tagGroups).set({ name }).where(eq(tagGroups.id, groupId)).run();
+    else {
+      const last = db.select({ p: max(tagGroups.position) }).from(tagGroups).get();
+      db.insert(tagGroups).values({ name, position: (last?.p ?? -1) + 1 }).run();
+    }
+  } catch (e) {
+    if (isUniqueError(e)) return { error: `Grupa „${name}” już istnieje.` };
+    throw e;
+  }
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function deleteTagGroup(fd: FormData) {
+  const groupId = id(fd);
+  if (!groupId) return;
+  // Tags of the group stay, as ungrouped (ON DELETE SET NULL).
+  getDb().delete(tagGroups).where(eq(tagGroups.id, groupId)).run();
+  revalidateAll();
+}
+
+export async function moveTagGroup(fd: FormData) {
+  const groupId = id(fd);
+  const dir = str(fd, "dir") === "up" ? -1 : 1;
+  if (!groupId) return;
+  const db = getDb();
+  const groups = db.select().from(tagGroups).orderBy(tagGroups.position, tagGroups.name).all();
+  const i = groups.findIndex((g) => g.id === groupId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= groups.length) return;
+  [groups[i], groups[j]] = [groups[j], groups[i]];
+  db.transaction((tx) => {
+    groups.forEach((g, pos) => tx.update(tagGroups).set({ position: pos }).where(eq(tagGroups.id, g.id)).run());
+  });
+  revalidateAll();
+}
+
+export async function saveTag(_: ActionState, fd: FormData): Promise<ActionState> {
+  const name = str(fd, "name");
+  if (!name) return { error: "Podaj nazwę tagu." };
+  const color = /^#[0-9a-f]{6}$/i.test(str(fd, "color")) ? str(fd, "color") : "#64748b";
+  const groupId = id(fd, "groupId");
+  const tagId = id(fd);
+  const db = getDb();
+  // SQLite treats NULL group ids as distinct, so check duplicates by hand.
+  const dup = db
+    .select({ id: tags.id })
+    .from(tags)
+    .where(
+      and(
+        eq(tags.name, name),
+        groupId ? eq(tags.groupId, groupId) : isNull(tags.groupId),
+        tagId ? ne(tags.id, tagId) : undefined,
+      ),
+    )
+    .get();
+  if (dup) return { error: `Tag „${name}” już jest w tej grupie.` };
+  const values = { name, color, groupId };
+  if (tagId) db.update(tags).set(values).where(eq(tags.id, tagId)).run();
+  else db.insert(tags).values(values).run();
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function setTagArchived(fd: FormData) {
+  const tagId = id(fd);
+  if (!tagId) return;
+  getDb().update(tags).set({ archived: str(fd, "archived") === "true" }).where(eq(tags.id, tagId)).run();
+  revalidateAll();
+}
+
+export async function deleteTag(fd: FormData) {
+  const tagId = id(fd);
+  if (!tagId) return;
+  const db = getDb();
+  const used = db.select({ id: tradeTags.tradeId }).from(tradeTags).where(eq(tradeTags.tagId, tagId)).get();
+  if (!used) db.delete(tags).where(eq(tags.id, tagId)).run();
+  revalidateAll();
+}
+
+// ---------- Trades ----------
+
+export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionState> {
+  const parsed = parseTradeForm(fd);
+  if (!parsed.ok) return { errors: parsed.errors, error: "Popraw zaznaczone pola." };
+  const { tagIds, ...values } = parsed.data;
+
+  const files = fd.getAll("screenshots").filter((f): f is File => f instanceof File && f.size > 0);
+  for (const f of files) {
+    if (!ALLOWED_IMAGE_TYPES[f.type]) return { error: `Plik ${f.name}: dozwolone są obrazy PNG, JPG, WEBP i GIF.` };
+    if (f.size > MAX_SCREENSHOT_BYTES) return { error: `Plik ${f.name} jest większy niż 15 MB.` };
+  }
+  const removeIds = fd.getAll("removeScreenshot").map(String);
+
+  const db = getDb();
+  let tradeId = id(fd);
+  if (tradeId && !db.select({ id: trades.id }).from(trades).where(eq(trades.id, tradeId)).get()) {
+    return { error: "To zagranie już nie istnieje." };
+  }
+
+  // Write files first; the database rows then point at files that exist.
+  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+  const saved: { id: string; fileName: string; mimeType: string }[] = [];
+  for (const f of files) {
+    const shotId = randomUUID();
+    const fileName = `${shotId}.${ALLOWED_IMAGE_TYPES[f.type]}`;
+    await fs.writeFile(uploadPath(fileName), Buffer.from(await f.arrayBuffer()));
+    saved.push({ id: shotId, fileName, mimeType: f.type });
+  }
+
+  let removedFiles: string[] = [];
+  db.transaction((tx) => {
+    if (tradeId) {
+      tx.update(trades).set(values).where(eq(trades.id, tradeId)).run();
+      tx.delete(tradeTags).where(eq(tradeTags.tradeId, tradeId)).run();
+    } else {
+      tradeId = tx.insert(trades).values(values).returning({ id: trades.id }).get().id;
+    }
+    if (tagIds.length) tx.insert(tradeTags).values(tagIds.map((tagId) => ({ tradeId: tradeId!, tagId }))).run();
+
+    if (removeIds.length) {
+      const where = and(eq(screenshots.tradeId, tradeId!), inArray(screenshots.id, removeIds));
+      removedFiles = tx.select({ fileName: screenshots.fileName }).from(screenshots).where(where).all().map((r) => r.fileName);
+      tx.delete(screenshots).where(where).run();
+    }
+    if (saved.length) {
+      const last = tx.select({ p: max(screenshots.position) }).from(screenshots).where(eq(screenshots.tradeId, tradeId!)).get();
+      const start = (last?.p ?? -1) + 1;
+      tx.insert(screenshots).values(saved.map((s, i) => ({ ...s, tradeId: tradeId!, position: start + i }))).run();
+    }
+  });
+  await removeFiles(removedFiles);
+
+  revalidateAll();
+  redirect(`/trades/${tradeId}`);
+}
+
+export async function deleteTrade(fd: FormData) {
+  const tradeId = id(fd);
+  if (!tradeId) return;
+  const db = getDb();
+  const files = db.select({ fileName: screenshots.fileName }).from(screenshots).where(eq(screenshots.tradeId, tradeId)).all();
+  db.delete(trades).where(eq(trades.id, tradeId)).run();
+  await removeFiles(files.map((f) => f.fileName));
+  revalidateAll();
+  redirect("/");
+}
+
+async function removeFiles(fileNames: string[]) {
+  await Promise.all(
+    fileNames.map((name) => fs.rm(uploadPath(name), { force: true })),
+  );
+}
+
+// ---------- Settings ----------
+
+export async function saveSettings(_: ActionState, fd: FormData): Promise<ActionState> {
+  const currency = str(fd, "currency").toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return { error: "Waluta to trzyliterowy kod, np. PLN." };
+  getDb()
+    .insert(settings)
+    .values({ key: "currency", value: currency })
+    .onConflictDoUpdate({ target: settings.key, set: { value: currency } })
+    .run();
+  revalidateAll();
+  return { ok: true };
+}

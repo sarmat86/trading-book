@@ -1,0 +1,116 @@
+import { sql } from "drizzle-orm";
+import {
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+const timestamp = (name: string) =>
+  text(name)
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
+
+export const INSTRUMENT_TYPES = [
+  "forex",
+  "index",
+  "stock",
+  "commodity",
+  "crypto",
+  "other",
+] as const;
+export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
+
+export const instruments = sqliteTable("instruments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  symbol: text("symbol").notNull().unique(),
+  name: text("name"),
+  type: text("type", { enum: INSTRUMENT_TYPES }).notNull().default("other"),
+  // Price change that counts as one pip, e.g. 0.0001 for EURUSD, 1 for an index.
+  pipSize: real("pip_size").notNull().default(0.0001),
+  notes: text("notes"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: timestamp("created_at"),
+});
+
+export const tagGroups = sqliteTable("tag_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at"),
+});
+
+export const tags = sqliteTable(
+  "tags",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    groupId: integer("group_id").references(() => tagGroups.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#64748b"),
+    archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    createdAt: timestamp("created_at"),
+  },
+  (t) => [uniqueIndex("tags_group_name_unique").on(t.groupId, t.name)],
+);
+
+export const DIRECTIONS = ["long", "short"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+
+export const TRADE_SOURCES = ["manual", "xtb_import"] as const;
+
+export const trades = sqliteTable("trades", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  instrumentId: integer("instrument_id")
+    .notNull()
+    .references(() => instruments.id),
+  direction: text("direction", { enum: DIRECTIONS }).notNull(),
+  // Local date-time as typed in the form: "YYYY-MM-DDTHH:mm".
+  openedAt: text("opened_at").notNull(),
+  closedAt: text("closed_at"),
+  entryPrice: real("entry_price").notNull(),
+  exitPrice: real("exit_price"),
+  size: real("size").notNull(),
+  // Net result in the account currency, entered by hand.
+  profit: real("profit"),
+  rating: integer("rating"),
+  description: text("description"),
+  source: text("source", { enum: TRADE_SOURCES }).notNull().default("manual"),
+  // Position id at the broker, used later to skip duplicates on import.
+  brokerPositionId: text("broker_position_id").unique(),
+  createdAt: timestamp("created_at"),
+  updatedAt: timestamp("updated_at").$onUpdate(() => new Date().toISOString()),
+});
+
+export const tradeTags = sqliteTable(
+  "trade_tags",
+  {
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id, { onDelete: "cascade" }),
+    tagId: integer("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.tradeId, t.tagId] })],
+);
+
+export const screenshots = sqliteTable("screenshots", {
+  id: text("id").primaryKey(),
+  tradeId: integer("trade_id")
+    .notNull()
+    .references(() => trades.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  caption: text("caption"),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at"),
+});
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
