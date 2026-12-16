@@ -38,6 +38,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
     [scaled ? "Śr. cena otwarcia" : "Cena otwarcia", formatNumber(trade.entryPrice)],
     [scaled ? "Śr. cena zamknięcia" : "Cena zamknięcia", formatNumber(trade.exitPrice)],
     ["Wielkość", `${formatNumber(trade.size)} lot`],
+    ["Broker", trade.broker?.name ?? "—"],
     ["Ocena", <Rating key="r" value={trade.rating} />],
     ["Punkty tagów", <span key="s" className={`font-semibold ${resultClass(trade.tagScore)}`}>{formatPoints(trade.tagScore)}</span>],
   ];
@@ -66,7 +67,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </div>
 
-      <dl className="card grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-7">
+      <dl className="card grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-4">
         {facts.map(([k, v]) => (
           <div key={k}>
             <dt className="label">{k}</dt>

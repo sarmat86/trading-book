@@ -5,20 +5,10 @@ export type Leg = {
   entryPrice: number;
   exitPrice: number | null;
   size: number;
-  /** Gross profit, as the broker shows it. */
   profit: number | null;
-  swap: number | null;
-  commission: number | null;
-  stopLoss: number | null;
-  takeProfit: number | null;
+  /** Position number at the broker. */
   brokerPositionId: string | null;
 };
-
-/** Net result of a part: profit plus swap plus commission; null while none is known. */
-export function legNet(l: Pick<Leg, "profit" | "swap" | "commission">): number | null {
-  if (l.profit == null && l.swap == null && l.commission == null) return null;
-  return Math.round(((l.profit ?? 0) + (l.swap ?? 0) + (l.commission ?? 0)) * 100) / 100;
-}
 
 export type LegTotals = {
   /** First entry. */
@@ -30,7 +20,7 @@ export type LegTotals = {
   /** Average exit price weighted by size, only once every part has an exit price. */
   exitPrice: number | null;
   size: number;
-  /** Sum of the parts' net results (profit + swap + commission), or null while none is known. */
+  /** Sum of the parts' profits, or null while no part has one. */
   profit: number | null;
 };
 
@@ -44,7 +34,7 @@ export function legTotals(legs: Leg[]): LegTotals {
 
   const allExited = legs.every((l) => l.exitPrice != null);
   const allClosed = legs.every((l) => l.closedAt != null);
-  const nets = legs.map(legNet).filter((n): n is number => n != null);
+  const profits = legs.map((l) => l.profit).filter((n): n is number => n != null);
 
   return {
     openedAt: legs.map((l) => l.openedAt).sort()[0],
@@ -52,6 +42,6 @@ export function legTotals(legs: Leg[]): LegTotals {
     entryPrice: round(weighted((l) => l.entryPrice)),
     exitPrice: allExited ? round(weighted((l) => l.exitPrice!)) : null,
     size: round(size),
-    profit: nets.length ? Math.round(nets.reduce((s, n) => s + n, 0) * 100) / 100 : null,
+    profit: profits.length ? Math.round(profits.reduce((s, n) => s + n, 0) * 100) / 100 : null,
   };
 }

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { DB } from "@/db";
 import {
+  brokers,
   instruments,
   screenshots,
   settings,
@@ -18,6 +19,22 @@ export const DEFAULT_CURRENCY = "PLN";
 export function getCurrency(db: DB): string {
   const row = db.select().from(settings).where(eq(settings.key, "currency")).get();
   return row?.value ?? DEFAULT_CURRENCY;
+}
+
+export function listBrokers(db: DB, opts: { includeArchived?: boolean } = {}) {
+  const usage = sql<number>`(select count(*) from ${trades} where ${trades.brokerId} = ${brokers.id})`;
+  return db
+    .select({
+      id: brokers.id,
+      name: brokers.name,
+      notes: brokers.notes,
+      archived: brokers.archived,
+      tradeCount: usage.mapWith(Number),
+    })
+    .from(brokers)
+    .where(opts.includeArchived ? undefined : eq(brokers.archived, false))
+    .orderBy(asc(brokers.archived), asc(brokers.name))
+    .all();
 }
 
 export function listInstruments(db: DB, opts: { includeArchived?: boolean } = {}) {
@@ -242,9 +259,10 @@ export function summarize(
 
 export function getTrade(db: DB, id: number) {
   const row = db
-    .select({ trade: trades, instrument: instruments })
+    .select({ trade: trades, instrument: instruments, broker: { id: brokers.id, name: brokers.name } })
     .from(trades)
     .innerJoin(instruments, eq(trades.instrumentId, instruments.id))
+    .leftJoin(brokers, eq(trades.brokerId, brokers.id))
     .where(eq(trades.id, id))
     .get();
   if (!row) return null;
@@ -258,6 +276,7 @@ export function getTrade(db: DB, id: number) {
   return {
     ...row.trade,
     instrument: row.instrument,
+    broker: row.broker,
     pips: calcPips(row.trade.direction, row.trade.entryPrice, row.trade.exitPrice, row.instrument.pipSize),
     tags: tagList,
     tagScore: tagScore(tagList),

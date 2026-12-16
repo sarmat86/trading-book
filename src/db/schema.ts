@@ -40,6 +40,14 @@ export const instruments = sqliteTable("instruments", {
   createdAt: timestamp("created_at"),
 });
 
+export const brokers = sqliteTable("brokers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  notes: text("notes"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: timestamp("created_at"),
+});
+
 export const tagGroups = sqliteTable("tag_groups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
@@ -74,6 +82,7 @@ export const trades = sqliteTable("trades", {
   instrumentId: integer("instrument_id")
     .notNull()
     .references(() => instruments.id),
+  brokerId: integer("broker_id").references(() => brokers.id, { onDelete: "set null" }),
   direction: text("direction", { enum: DIRECTIONS }).notNull(),
   // Local date-time as typed in the form: "YYYY-MM-DDTHH:mm".
   openedAt: text("opened_at").notNull(),
@@ -107,12 +116,7 @@ export const tradeLegs = sqliteTable("trade_legs", {
   entryPrice: real("entry_price").notNull(),
   exitPrice: real("exit_price"),
   size: real("size").notNull(),
-  // Gross profit as the broker shows it; swap and commission are kept apart.
   profit: real("profit"),
-  swap: real("swap"),
-  commission: real("commission"),
-  stopLoss: real("stop_loss"),
-  takeProfit: real("take_profit"),
   // Position number at the broker (XTB), so a part is never entered twice.
   brokerPositionId: text("broker_position_id").unique(),
 });

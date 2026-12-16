@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/", label: "Zagrania", match: (p: string) => p === "/" || (p.startsWith("/trades/") && p !== "/trades/new") },
   { href: "/trades/new", label: "Dodaj zagranie", match: (p: string) => p === "/trades/new" },
   { href: "/instruments", label: "Instrumenty", match: (p: string) => p.startsWith("/instruments") },
+  { href: "/brokers", label: "Brokerzy", match: (p: string) => p.startsWith("/brokers") },
   { href: "/tags", label: "Tagi", match: (p: string) => p.startsWith("/tags") },
   { href: "/settings", label: "Ustawienia", match: (p: string) => p.startsWith("/settings") },
 ];

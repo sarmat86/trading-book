@@ -17,7 +17,7 @@ describe("parseTradeForm", () => {
   const leg = {
     openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
     entryPrice: "1.0850", exitPrice: "1.0870", size: "0,5", profit: "-123,45",
-    swap: "", commission: "-1,5", stopLoss: "1.0800", takeProfit: "", brokerPositionId: " 3011813162 ",
+    brokerPositionId: " 3011813162 ",
   };
   const valid = {
     instrumentId: "1", direction: "long", rating: "4", description: "  Wybicie  ", tagIds: ["2", "3", "2"],
@@ -29,11 +29,11 @@ describe("parseTradeForm", () => {
     expect(r).toEqual({
       ok: true,
       data: {
-        instrumentId: 1, direction: "long", rating: 4, description: "Wybicie", tagIds: [2, 3],
+        instrumentId: 1, brokerId: null, direction: "long", rating: 4, description: "Wybicie", tagIds: [2, 3],
         legs: [{
           openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
           entryPrice: 1.085, exitPrice: 1.087, size: 0.5, profit: -123.45,
-          swap: null, commission: -1.5, stopLoss: 1.08, takeProfit: null, brokerPositionId: "3011813162",
+          brokerPositionId: "3011813162",
         }],
       },
     });

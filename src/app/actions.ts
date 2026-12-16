@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb, uploadPath, UPLOADS_DIR } from "@/db";
 import {
+  brokers,
   instruments,
   screenshots,
   settings,
@@ -80,6 +81,41 @@ export async function deleteInstrument(fd: FormData) {
   const db = getDb();
   const used = db.select({ id: trades.id }).from(trades).where(eq(trades.instrumentId, instrumentId)).get();
   if (!used) db.delete(instruments).where(eq(instruments.id, instrumentId)).run();
+  revalidateAll();
+}
+
+// ---------- Brokers ----------
+
+export async function saveBroker(_: ActionState, fd: FormData): Promise<ActionState> {
+  const name = str(fd, "name");
+  if (!name) return { error: "Podaj nazwę brokera." };
+  const values = { name, notes: str(fd, "notes") || null };
+  const db = getDb();
+  const brokerId = id(fd);
+  try {
+    if (brokerId) db.update(brokers).set(values).where(eq(brokers.id, brokerId)).run();
+    else db.insert(brokers).values(values).run();
+  } catch (e) {
+    if (isUniqueError(e)) return { error: `Broker „${name}” już istnieje.` };
+    throw e;
+  }
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function setBrokerArchived(fd: FormData) {
+  const brokerId = id(fd);
+  if (!brokerId) return;
+  getDb().update(brokers).set({ archived: str(fd, "archived") === "true" }).where(eq(brokers.id, brokerId)).run();
+  revalidateAll();
+}
+
+export async function deleteBroker(fd: FormData) {
+  const brokerId = id(fd);
+  if (!brokerId) return;
+  const db = getDb();
+  const used = db.select({ id: trades.id }).from(trades).where(eq(trades.brokerId, brokerId)).get();
+  if (!used) db.delete(brokers).where(eq(brokers.id, brokerId)).run();
   revalidateAll();
 }
 

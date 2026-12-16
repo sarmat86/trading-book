@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { TradeForm } from "@/components/trade-form";
-import { getCurrency, listInstruments, listTagGroups } from "@/lib/data";
+import { getCurrency, listBrokers, listInstruments, listTagGroups } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Nowe zagranie" };
 
@@ -17,9 +17,14 @@ export default function NewTradePage() {
 }
 
 async function NewTrade() {
-  const [instruments, tagGroups, currency] = await Promise.all([listInstruments(), listTagGroups(), getCurrency()]);
+  const [instruments, brokers, tagGroups, currency] = await Promise.all([
+    listInstruments(),
+    listBrokers(),
+    listTagGroups(),
+    getCurrency(),
+  ]);
   return (
-    <TradeForm instruments={instruments} tagGroups={tagGroups} currency={currency} defaultOpenedAt={nowLocal()} />
+    <TradeForm instruments={instruments} brokers={brokers} tagGroups={tagGroups} currency={currency} defaultOpenedAt={nowLocal()} />
   );
 }
 

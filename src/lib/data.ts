@@ -12,6 +12,11 @@ export async function getCurrency() {
   return q.getCurrency(getDb());
 }
 
+export async function listBrokers(opts?: { includeArchived?: boolean }) {
+  await connection();
+  return q.listBrokers(getDb(), opts);
+}
+
 export async function listInstruments(opts?: { includeArchived?: boolean }) {
   await connection();
   return q.listInstruments(getDb(), opts);

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatMoney, formatNumber, formatPips, resultClass } from "@/lib/format";
-import { legNet, legTotals, type Leg } from "@/lib/legs";
+import { legTotals, type Leg } from "@/lib/legs";
 import { calcPips } from "@/lib/pips";
 import { LEG_FIELDS, parseDecimal, type LegForm } from "@/lib/validation";
 
@@ -20,15 +20,11 @@ const OPEN_FIELDS: Field[] = [
   { key: "openedAt", label: "Otwarcie", type: "datetime-local", required: true },
   { key: "entryPrice", label: "Cena otwarcia", required: true },
   { key: "size", label: "Wielkość (loty)", required: true },
-  { key: "stopLoss", label: "Stop loss" },
-  { key: "takeProfit", label: "Take profit" },
 ];
 const closeFields = (currency: string): Field[] => [
   { key: "closedAt", label: "Zamknięcie", type: "datetime-local" },
   { key: "exitPrice", label: "Cena zamknięcia" },
   { key: "profit", label: `Zysk (${currency})`, placeholder: "np. -120,50", signed: true },
-  { key: "swap", label: "Swap", placeholder: "0", signed: true },
-  { key: "commission", label: "Prowizja", placeholder: "0", signed: true },
 ];
 
 const num = (s: string) => {
@@ -48,10 +44,6 @@ function toLeg(l: LegForm): Leg | null {
     exitPrice: num(l.exitPrice),
     size,
     profit: num(l.profit),
-    swap: num(l.swap),
-    commission: num(l.commission),
-    stopLoss: num(l.stopLoss),
-    takeProfit: num(l.takeProfit),
     brokerPositionId: l.brokerPositionId || null,
   };
 }
@@ -82,7 +74,7 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
     const l = legs[i];
     const h = half(l.size);
     // The split-off half is still open: its close is typed in separately.
-    const rest = { ...l, size: h, closedAt: "", exitPrice: "", profit: "", swap: "", commission: "", brokerPositionId: "" };
+    const rest = { ...l, size: h, closedAt: "", exitPrice: "", profit: "", brokerPositionId: "" };
     onChange([...legs.slice(0, i), { ...l, size: h }, rest, ...legs.slice(i + 1)]);
   };
   const add = () => onChange([...legs, emptyLeg(legs.at(-1)?.openedAt ?? "")]);
@@ -124,16 +116,9 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
                 )}
               </span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {OPEN_FIELDS.map((f) => input(i, l, f))}
               {closeFields(currency).map((f) => input(i, l, f))}
-              <div>
-                <span className="label">Wynik netto</span>
-                <p className={`px-1 py-2 text-sm font-semibold ${resultClass(leg ? legNet(leg) : null)}`}
-                  title="Zysk + swap + prowizja">
-                  {formatMoney(leg ? legNet(leg) : null, currency)}
-                </p>
-              </div>
             </div>
             {legErrors.length > 0 && <p className="mt-2 text-xs text-rose-600">{legErrors.join(" ")}</p>}
           </div>
@@ -149,7 +134,7 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
             <Total label="Śr. otwarcie" value={formatNumber(totals.entryPrice)} />
             <Total label="Śr. zamknięcie" value={formatNumber(totals.exitPrice)} />
             <Total label="Pipsy" value={formatPips(totalPips)} className={resultClass(totalPips)} />
-            <Total label="Wynik netto" value={formatMoney(totals.profit, currency)} className={resultClass(totals.profit)} />
+            <Total label="Zysk" value={formatMoney(totals.profit, currency)} className={resultClass(totals.profit)} />
           </dl>
         )}
       </div>

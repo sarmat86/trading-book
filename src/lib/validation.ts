@@ -33,20 +33,16 @@ export type LegForm = {
   exitPrice: string;
   size: string;
   profit: string;
-  swap: string;
-  commission: string;
-  stopLoss: string;
-  takeProfit: string;
   brokerPositionId: string;
 };
 
 export const LEG_FIELDS: (keyof LegForm)[] = [
-  "openedAt", "closedAt", "entryPrice", "exitPrice", "size", "profit",
-  "swap", "commission", "stopLoss", "takeProfit", "brokerPositionId",
+  "openedAt", "closedAt", "entryPrice", "exitPrice", "size", "profit", "brokerPositionId",
 ];
 
 export type TradeInput = {
   instrumentId: number;
+  brokerId: number | null;
   direction: Direction;
   rating: number | null;
   description: string | null;
@@ -95,17 +91,12 @@ export function parseLeg(l: LegForm, i: number, errors: FieldErrors): Leg | null
   const exitPrice = num("exitPrice", "Cena zamknięcia", false, true);
   const size = num("size", "Wielkość", true, true);
   const profit = num("profit", "Zysk / strata", false);
-  const swap = num("swap", "Swap", false);
-  const commission = num("commission", "Prowizja", false);
-  const stopLoss = num("stopLoss", "Stop loss", false, true);
-  const takeProfit = num("takeProfit", "Take profit", false, true);
   const brokerPositionId = l.brokerPositionId.replace(/\s/g, "") || null;
   if (brokerPositionId && brokerPositionId.length > 40) errors[key("brokerPositionId")] = "Numer pozycji jest za długi.";
 
   if (Object.keys(errors).length > before) return null;
   return {
-    openedAt: l.openedAt, closedAt, entryPrice: entryPrice!, exitPrice, size: size!, profit,
-    swap, commission, stopLoss, takeProfit, brokerPositionId,
+    openedAt: l.openedAt, closedAt, entryPrice: entryPrice!, exitPrice, size: size!, profit, brokerPositionId,
   };
 }
 
@@ -116,6 +107,10 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
 
   const direction = str(fd, "direction") as Direction;
   if (!DIRECTIONS.includes(direction)) errors.direction = "Wybierz kierunek.";
+
+  const brokerRaw = str(fd, "brokerId");
+  const brokerId = brokerRaw === "" ? null : Number(brokerRaw);
+  if (brokerId !== null && !(Number.isInteger(brokerId) && brokerId > 0)) errors.brokerId = "Wybierz brokera z listy.";
 
   const legForms = readLegForms(fd);
   const legs: Leg[] = [];
@@ -150,7 +145,7 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
   ];
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, data: { instrumentId, direction, rating, description, tagIds, legs } };
+  return { ok: true, data: { instrumentId, brokerId, direction, rating, description, tagIds, legs } };
 }
 
 export type InstrumentInput = {

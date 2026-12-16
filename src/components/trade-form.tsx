@@ -14,6 +14,7 @@ type ExistingShot = { id: string };
 export type TradeFormValues = {
   id: number;
   instrumentId: number;
+  brokerId: number | null;
   direction: "long" | "short";
   legs: Leg[];
   rating: number | null;
@@ -24,8 +25,9 @@ export type TradeFormValues = {
 
 const numText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
-export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpenedAt = "" }: {
+export function TradeForm({ instruments, brokers, tagGroups, currency, trade, defaultOpenedAt = "" }: {
   instruments: InstrumentOption[];
+  brokers: { id: number; name: string }[];
   /** Pre-filled open time of a new trade's first entry, "YYYY-MM-DDTHH:mm". */
   defaultOpenedAt?: string;
   tagGroups: TagGroupWithTags[];
@@ -36,6 +38,10 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
   const errors = state?.errors ?? {};
 
   const [instrumentId, setInstrumentId] = useState(numText(trade?.instrumentId));
+  // A new trade starts with the only broker, when there is just one.
+  const [brokerId, setBrokerId] = useState(
+    trade ? numText(trade.brokerId) : brokers.length === 1 ? String(brokers[0].id) : "",
+  );
   const [direction, setDirection] = useState<"long" | "short">(trade?.direction ?? "long");
   const [legs, setLegs] = useState<LegForm[]>(() =>
     trade?.legs.length
@@ -46,10 +52,6 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
           exitPrice: numText(l.exitPrice),
           size: numText(l.size),
           profit: numText(l.profit),
-          swap: numText(l.swap),
-          commission: numText(l.commission),
-          stopLoss: numText(l.stopLoss),
-          takeProfit: numText(l.takeProfit),
           brokerPositionId: l.brokerPositionId ?? "",
         }))
       : [emptyLeg(defaultOpenedAt)],
@@ -118,6 +120,22 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
             </p>
           )}
           {err("instrumentId")}
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="brokerId">Broker</label>
+          <select id="brokerId" name="brokerId" className={field("brokerId")}
+            value={brokerId} onChange={(e) => setBrokerId(e.target.value)}>
+            <option value="">—</option>
+            {brokers.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+          {brokers.length === 0 && (
+            <p className="mt-1 text-xs text-slate-500">
+              Brokerów dodasz w zakładce <Link className="underline" href="/brokers">Brokerzy</Link>.
+            </p>
+          )}
+          {err("brokerId")}
         </div>
         <div className="sm:col-span-2">
           <span className="label">Kierunek</span>
