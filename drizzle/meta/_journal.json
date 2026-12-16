@@ -29,6 +29,13 @@
       "when": 1797413699870,
       "tag": "0003_trade_legs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797427356676,
+      "tag": "0004_leg_broker_fields",
+      "breakpoints": true
     }
   ]
 }

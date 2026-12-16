@@ -33,7 +33,17 @@ export type LegForm = {
   exitPrice: string;
   size: string;
   profit: string;
+  swap: string;
+  commission: string;
+  stopLoss: string;
+  takeProfit: string;
+  brokerPositionId: string;
 };
+
+export const LEG_FIELDS: (keyof LegForm)[] = [
+  "openedAt", "closedAt", "entryPrice", "exitPrice", "size", "profit",
+  "swap", "commission", "stopLoss", "takeProfit", "brokerPositionId",
+];
 
 export type TradeInput = {
   instrumentId: number;
@@ -50,14 +60,9 @@ function readLegForms(fd: FormData): LegForm[] | null {
     const raw: unknown = JSON.parse(str(fd, "legs") || "[]");
     if (!Array.isArray(raw)) return null;
     const text = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
-    return raw.map((l: Record<string, unknown>) => ({
-      openedAt: text(l?.openedAt),
-      closedAt: text(l?.closedAt),
-      entryPrice: text(l?.entryPrice),
-      exitPrice: text(l?.exitPrice),
-      size: text(l?.size),
-      profit: text(l?.profit),
-    }));
+    return raw.map((l: Record<string, unknown>) =>
+      Object.fromEntries(LEG_FIELDS.map((f) => [f, text(l?.[f])])) as LegForm,
+    );
   } catch {
     return null;
   }
@@ -90,9 +95,18 @@ export function parseLeg(l: LegForm, i: number, errors: FieldErrors): Leg | null
   const exitPrice = num("exitPrice", "Cena zamknięcia", false, true);
   const size = num("size", "Wielkość", true, true);
   const profit = num("profit", "Zysk / strata", false);
+  const swap = num("swap", "Swap", false);
+  const commission = num("commission", "Prowizja", false);
+  const stopLoss = num("stopLoss", "Stop loss", false, true);
+  const takeProfit = num("takeProfit", "Take profit", false, true);
+  const brokerPositionId = l.brokerPositionId.replace(/\s/g, "") || null;
+  if (brokerPositionId && brokerPositionId.length > 40) errors[key("brokerPositionId")] = "Numer pozycji jest za długi.";
 
   if (Object.keys(errors).length > before) return null;
-  return { openedAt: l.openedAt, closedAt, entryPrice: entryPrice!, exitPrice, size: size!, profit };
+  return {
+    openedAt: l.openedAt, closedAt, entryPrice: entryPrice!, exitPrice, size: size!, profit,
+    swap, commission, stopLoss, takeProfit, brokerPositionId,
+  };
 }
 
 export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
@@ -112,6 +126,13 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
       const leg = parseLeg(l, i, errors);
       if (leg) legs.push(leg);
     });
+  const seen = new Map<string, number>();
+  legForms?.forEach((l, i) => {
+    const pid = l.brokerPositionId.replace(/\s/g, "");
+    if (!pid) return;
+    if (seen.has(pid)) errors[`legs.${i}.brokerPositionId`] = `Numer pozycji ${pid} jest już w części ${seen.get(pid)! + 1}.`;
+    else seen.set(pid, i);
+  });
 
   const ratingRaw = str(fd, "rating");
   const rating = ratingRaw === "" ? null : Number(ratingRaw);

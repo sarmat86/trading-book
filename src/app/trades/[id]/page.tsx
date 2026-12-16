@@ -26,9 +26,15 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
   if (!trade) notFound();
 
   const scaled = trade.legs.length > 1;
+  const openLegs = trade.legs.filter((l) => !l.closedAt).length;
+  const isOpen = trade.closedAt == null;
   const facts: [string, React.ReactNode][] = [
     [scaled ? "Pierwsze wejście" : "Otwarcie", formatDateTime(trade.openedAt)],
-    [scaled ? "Ostatnie zamknięcie" : "Zamknięcie", formatDateTime(trade.closedAt)],
+    [scaled ? "Ostatnie zamknięcie" : "Zamknięcie", isOpen
+      ? <span key="o" className="rounded bg-amber-100 px-1.5 font-medium text-amber-700">
+          otwarte{scaled ? ` (${openLegs} z ${trade.legs.length} części)` : ""}
+        </span>
+      : formatDateTime(trade.closedAt)],
     [scaled ? "Śr. cena otwarcia" : "Cena otwarcia", formatNumber(trade.entryPrice)],
     [scaled ? "Śr. cena zamknięcia" : "Cena zamknięcia", formatNumber(trade.exitPrice)],
     ["Wielkość", `${formatNumber(trade.size)} lot`],
@@ -50,7 +56,9 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <div className="text-right">
           <p className={`text-2xl font-semibold ${resultClass(trade.profit)}`}>{formatMoney(trade.profit, currency)}</p>
-          <p className={`text-sm ${resultClass(trade.pips)}`}>{formatPips(trade.pips)} pips</p>
+          {isOpen
+            ? <p className="text-xs text-slate-500">{trade.profit == null ? "pozycja otwarta" : "zrealizowane do tej pory"}</p>
+            : <p className={`text-sm ${resultClass(trade.pips)}`}>{formatPips(trade.pips)} pips</p>}
         </div>
         <div className="flex gap-2">
           <Link href={`/trades/${trade.id}/edit`} className="btn-secondary">Edytuj</Link>
@@ -67,9 +75,9 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
         ))}
       </dl>
 
-      {scaled && (
+      {trade.legs.length > 0 && (
         <section className="card overflow-x-auto">
-          <h2 className="label px-4 pt-4">Wejścia i zamknięcia ({trade.legs.length})</h2>
+          <h2 className="label px-4 pt-4">{scaled ? `Wejścia i zamknięcia (${trade.legs.length})` : "Pozycja"}</h2>
           <LegsTable legs={trade.legs} currency={currency} />
         </section>
       )}

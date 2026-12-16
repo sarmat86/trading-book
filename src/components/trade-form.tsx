@@ -5,6 +5,7 @@ import { useActionState, useCallback, useEffect, useState } from "react";
 import { saveTrade } from "@/app/actions";
 import type { TagGroupWithTags } from "@/lib/queries";
 import { ALLOWED_IMAGE_TYPES, MAX_SCREENSHOT_BYTES } from "@/lib/validation";
+import type { Leg } from "@/lib/legs";
 import { emptyLeg, LegsEditor, type LegForm } from "./legs-editor";
 import { TagPicker } from "./tag-picker";
 
@@ -14,7 +15,7 @@ export type TradeFormValues = {
   id: number;
   instrumentId: number;
   direction: "long" | "short";
-  legs: { openedAt: string; closedAt: string | null; entryPrice: number; exitPrice: number | null; size: number; profit: number | null }[];
+  legs: Leg[];
   rating: number | null;
   description: string | null;
   tagIds: number[];
@@ -45,6 +46,11 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
           exitPrice: numText(l.exitPrice),
           size: numText(l.size),
           profit: numText(l.profit),
+          swap: numText(l.swap),
+          commission: numText(l.commission),
+          stopLoss: numText(l.stopLoss),
+          takeProfit: numText(l.takeProfit),
+          brokerPositionId: l.brokerPositionId ?? "",
         }))
       : [emptyLeg(defaultOpenedAt)],
   );

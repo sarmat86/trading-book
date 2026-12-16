@@ -194,6 +194,15 @@ export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionSta
   if (tradeId && !db.select({ id: trades.id }).from(trades).where(eq(trades.id, tradeId)).get()) {
     return { error: "To zagranie już nie istnieje." };
   }
+  const positionIds = legs.map((l) => l.brokerPositionId).filter((p): p is string => !!p);
+  if (positionIds.length) {
+    const taken = db
+      .select({ pid: tradeLegs.brokerPositionId, tradeId: tradeLegs.tradeId })
+      .from(tradeLegs)
+      .where(and(inArray(tradeLegs.brokerPositionId, positionIds), tradeId ? ne(tradeLegs.tradeId, tradeId) : undefined))
+      .get();
+    if (taken) return { error: `Pozycja ${taken.pid} jest już zapisana w innym zagraniu (nr ${taken.tradeId}).` };
+  }
 
   // Write files first; the database rows then point at files that exist.
   await fs.mkdir(UPLOADS_DIR, { recursive: true });

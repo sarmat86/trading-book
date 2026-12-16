@@ -107,7 +107,14 @@ export const tradeLegs = sqliteTable("trade_legs", {
   entryPrice: real("entry_price").notNull(),
   exitPrice: real("exit_price"),
   size: real("size").notNull(),
+  // Gross profit as the broker shows it; swap and commission are kept apart.
   profit: real("profit"),
+  swap: real("swap"),
+  commission: real("commission"),
+  stopLoss: real("stop_loss"),
+  takeProfit: real("take_profit"),
+  // Position number at the broker (XTB), so a part is never entered twice.
+  brokerPositionId: text("broker_position_id").unique(),
 });
 
 export const tradeTags = sqliteTable(

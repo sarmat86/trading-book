@@ -83,6 +83,7 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
                     <span className={`text-xs ${t.direction === "long" ? "text-emerald-600" : "text-rose-600"}`}>
                       {t.direction === "long" ? "LONG" : "SHORT"}
                     </span>
+                    {t.closedAt == null && <span className="ml-2 rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-700">otwarte</span>}
                     {t.screenshotCount > 0 && <span className="ml-2 text-xs text-slate-400" title="Screenshoty">🖼 {t.screenshotCount}</span>}
                   </td>
                   <td className="px-4 py-2">

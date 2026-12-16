@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { legTotals, type Leg } from "./legs";
 
 const leg = (l: Partial<Leg>): Leg => ({
-  openedAt: "2026-12-15T09:00", closedAt: null, entryPrice: 100, exitPrice: null, size: 1, profit: null, ...l,
+  openedAt: "2026-12-15T09:00", closedAt: null, entryPrice: 100, exitPrice: null, size: 1, profit: null,
+  swap: null, commission: null, stopLoss: null, takeProfit: null, brokerPositionId: null, ...l,
 });
 
 describe("legTotals", () => {
@@ -30,6 +31,14 @@ describe("legTotals", () => {
       leg({ size: 0.5 }),
     ]);
     expect(t).toMatchObject({ closedAt: null, exitPrice: null, size: 1, profit: 40 });
+  });
+
+  it("counts swap and commission into the trade's result", () => {
+    const t = legTotals([
+      leg({ profit: 26.89, swap: -1.2, commission: -0.5 }),
+      leg({ profit: -6.82 }),
+    ]);
+    expect(t.profit).toBe(18.37);
   });
 
   it("has no profit while no part has one", () => {

@@ -1,20 +1,35 @@
 "use client";
 
 import { formatMoney, formatNumber, formatPips, resultClass } from "@/lib/format";
-import { legTotals, type Leg } from "@/lib/legs";
+import { legNet, legTotals, type Leg } from "@/lib/legs";
 import { calcPips } from "@/lib/pips";
-import { parseDecimal, type LegForm } from "@/lib/validation";
+import { LEG_FIELDS, parseDecimal, type LegForm } from "@/lib/validation";
 
 export type { LegForm };
 
 export const emptyLeg = (openedAt = ""): LegForm => ({
+  ...(Object.fromEntries(LEG_FIELDS.map((f) => [f, ""])) as LegForm),
   openedAt,
-  closedAt: "",
-  entryPrice: "",
-  exitPrice: "",
-  size: "",
-  profit: "",
 });
+
+type Field = { key: keyof LegForm; label: string; type?: "datetime-local"; required?: boolean; placeholder?: string; signed?: boolean };
+
+// Opening and closing rows, in the order xStation shows a position.
+const OPEN_FIELDS: Field[] = [
+  { key: "brokerPositionId", label: "Nr pozycji", placeholder: "np. 3011813162" },
+  { key: "openedAt", label: "Otwarcie", type: "datetime-local", required: true },
+  { key: "entryPrice", label: "Cena otwarcia", required: true },
+  { key: "size", label: "Wielkość (loty)", required: true },
+  { key: "stopLoss", label: "Stop loss" },
+  { key: "takeProfit", label: "Take profit" },
+];
+const closeFields = (currency: string): Field[] => [
+  { key: "closedAt", label: "Zamknięcie", type: "datetime-local" },
+  { key: "exitPrice", label: "Cena zamknięcia" },
+  { key: "profit", label: `Zysk (${currency})`, placeholder: "np. -120,50", signed: true },
+  { key: "swap", label: "Swap", placeholder: "0", signed: true },
+  { key: "commission", label: "Prowizja", placeholder: "0", signed: true },
+];
 
 const num = (s: string) => {
   const v = parseDecimal(s);
@@ -33,6 +48,11 @@ function toLeg(l: LegForm): Leg | null {
     exitPrice: num(l.exitPrice),
     size,
     profit: num(l.profit),
+    swap: num(l.swap),
+    commission: num(l.commission),
+    stopLoss: num(l.stopLoss),
+    takeProfit: num(l.takeProfit),
+    brokerPositionId: l.brokerPositionId || null,
   };
 }
 
@@ -62,7 +82,8 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
     const l = legs[i];
     const h = half(l.size);
     // The split-off half is still open: its close is typed in separately.
-    onChange([...legs.slice(0, i), { ...l, size: h }, { ...l, size: h, closedAt: "", exitPrice: "", profit: "" }, ...legs.slice(i + 1)]);
+    const rest = { ...l, size: h, closedAt: "", exitPrice: "", profit: "", swap: "", commission: "", brokerPositionId: "" };
+    onChange([...legs.slice(0, i), { ...l, size: h }, rest, ...legs.slice(i + 1)]);
   };
   const add = () => onChange([...legs, emptyLeg(legs.at(-1)?.openedAt ?? "")]);
 
@@ -72,6 +93,14 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
 
   const err = (i: number, f: keyof LegForm) => errors[`legs.${i}.${f}`];
   const cls = (i: number, f: keyof LegForm) => (err(i, f) ? "input border-rose-400" : "input");
+  const input = (i: number, l: LegForm, f: Field) => (
+    <div key={f.key}>
+      <label className="label" htmlFor={`leg-${i}-${f.key}`}>{f.label}</label>
+      <input id={`leg-${i}-${f.key}`} type={f.type} inputMode={f.type ? undefined : "decimal"} required={f.required}
+        placeholder={f.placeholder} value={l[f.key]} onChange={(e) => set(i, { [f.key]: e.target.value })}
+        className={`${cls(i, f.key)} ${f.signed ? resultClass(num(l[f.key])) : ""}`} />
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -96,36 +125,14 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
               </span>
             </div>
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {OPEN_FIELDS.map((f) => input(i, l, f))}
+              {closeFields(currency).map((f) => input(i, l, f))}
               <div>
-                <label className="label" htmlFor={`leg-${i}-openedAt`}>Otwarcie</label>
-                <input id={`leg-${i}-openedAt`} type="datetime-local" className={cls(i, "openedAt")} required
-                  value={l.openedAt} onChange={(e) => set(i, { openedAt: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor={`leg-${i}-entryPrice`}>Cena otwarcia</label>
-                <input id={`leg-${i}-entryPrice`} inputMode="decimal" className={cls(i, "entryPrice")} required
-                  value={l.entryPrice} onChange={(e) => set(i, { entryPrice: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor={`leg-${i}-size`}>Wielkość (loty)</label>
-                <input id={`leg-${i}-size`} inputMode="decimal" className={cls(i, "size")} required
-                  value={l.size} onChange={(e) => set(i, { size: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor={`leg-${i}-closedAt`}>Zamknięcie</label>
-                <input id={`leg-${i}-closedAt`} type="datetime-local" className={cls(i, "closedAt")}
-                  value={l.closedAt} onChange={(e) => set(i, { closedAt: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor={`leg-${i}-exitPrice`}>Cena zamknięcia</label>
-                <input id={`leg-${i}-exitPrice`} inputMode="decimal" className={cls(i, "exitPrice")}
-                  value={l.exitPrice} onChange={(e) => set(i, { exitPrice: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor={`leg-${i}-profit`}>Zysk ({currency})</label>
-                <input id={`leg-${i}-profit`} inputMode="decimal" placeholder="np. -120,50"
-                  className={`${cls(i, "profit")} ${resultClass(num(l.profit))}`}
-                  value={l.profit} onChange={(e) => set(i, { profit: e.target.value })} />
+                <span className="label">Wynik netto</span>
+                <p className={`px-1 py-2 text-sm font-semibold ${resultClass(leg ? legNet(leg) : null)}`}
+                  title="Zysk + swap + prowizja">
+                  {formatMoney(leg ? legNet(leg) : null, currency)}
+                </p>
               </div>
             </div>
             {legErrors.length > 0 && <p className="mt-2 text-xs text-rose-600">{legErrors.join(" ")}</p>}
@@ -142,7 +149,7 @@ export function LegsEditor({ legs, onChange, direction, pipSize, currency, error
             <Total label="Śr. otwarcie" value={formatNumber(totals.entryPrice)} />
             <Total label="Śr. zamknięcie" value={formatNumber(totals.exitPrice)} />
             <Total label="Pipsy" value={formatPips(totalPips)} className={resultClass(totalPips)} />
-            <Total label="Zysk" value={formatMoney(totals.profit, currency)} className={resultClass(totals.profit)} />
+            <Total label="Wynik netto" value={formatMoney(totals.profit, currency)} className={resultClass(totals.profit)} />
           </dl>
         )}
       </div>

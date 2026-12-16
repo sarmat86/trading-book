@@ -17,6 +17,7 @@ describe("parseTradeForm", () => {
   const leg = {
     openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
     entryPrice: "1.0850", exitPrice: "1.0870", size: "0,5", profit: "-123,45",
+    swap: "", commission: "-1,5", stopLoss: "1.0800", takeProfit: "", brokerPositionId: " 3011813162 ",
   };
   const valid = {
     instrumentId: "1", direction: "long", rating: "4", description: "  Wybicie  ", tagIds: ["2", "3", "2"],
@@ -32,22 +33,28 @@ describe("parseTradeForm", () => {
         legs: [{
           openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
           entryPrice: 1.085, exitPrice: 1.087, size: 0.5, profit: -123.45,
+          swap: null, commission: -1.5, stopLoss: 1.08, takeProfit: null, brokerPositionId: "3011813162",
         }],
       },
     });
   });
 
   it("allows an open part without exit and profit, and no rating", () => {
-    const open = { ...leg, closedAt: "", exitPrice: "", profit: "" };
+    const open = { ...leg, closedAt: "", exitPrice: "", profit: "", brokerPositionId: "" };
     const r = parseTradeForm(form({ ...valid, rating: "", legs: JSON.stringify([leg, open]) }));
     expect(r.ok && r.data.legs[1]).toMatchObject({ closedAt: null, exitPrice: null, profit: null });
   });
 
   it("reports missing and invalid fields per part", () => {
-    const bad = { ...leg, entryPrice: "", closedAt: "2026-12-14T10:00" };
+    const bad = { ...leg, entryPrice: "", closedAt: "2026-12-14T10:00", brokerPositionId: "" };
     const r = parseTradeForm(form({ ...valid, instrumentId: "", rating: "7", legs: JSON.stringify([leg, bad]) }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["instrumentId", "legs.1.closedAt", "legs.1.entryPrice", "rating"]);
+  });
+
+  it("rejects the same broker position twice in one trade", () => {
+    const r = parseTradeForm(form({ ...valid, legs: JSON.stringify([leg, leg]) }));
+    expect(!r.ok && Object.keys(r.errors)).toEqual(["legs.1.brokerPositionId"]);
   });
 
   it("needs at least one part", () => {
