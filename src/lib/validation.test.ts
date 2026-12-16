@@ -14,10 +14,13 @@ describe("parseDecimal", () => {
 });
 
 describe("parseTradeForm", () => {
+  const leg = {
+    openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
+    entryPrice: "1.0850", exitPrice: "1.0870", size: "0,5", profit: "-123,45",
+  };
   const valid = {
-    instrumentId: "1", direction: "long", openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
-    entryPrice: "1.0850", exitPrice: "1.0870", size: "0,5", profit: "-123,45", rating: "4",
-    description: "  Wybicie  ", tagIds: ["2", "3", "2"],
+    instrumentId: "1", direction: "long", rating: "4", description: "  Wybicie  ", tagIds: ["2", "3", "2"],
+    legs: JSON.stringify([leg]),
   };
 
   it("parses a full trade", () => {
@@ -25,22 +28,31 @@ describe("parseTradeForm", () => {
     expect(r).toEqual({
       ok: true,
       data: {
-        instrumentId: 1, direction: "long", openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
-        entryPrice: 1.085, exitPrice: 1.087, size: 0.5, profit: -123.45, rating: 4,
-        description: "Wybicie", tagIds: [2, 3],
+        instrumentId: 1, direction: "long", rating: 4, description: "Wybicie", tagIds: [2, 3],
+        legs: [{
+          openedAt: "2026-12-15T09:30", closedAt: "2026-12-15T11:00",
+          entryPrice: 1.085, exitPrice: 1.087, size: 0.5, profit: -123.45,
+        }],
       },
     });
   });
 
-  it("allows an open trade without exit, profit and rating", () => {
-    const r = parseTradeForm(form({ ...valid, closedAt: "", exitPrice: "", profit: "", rating: "" }));
-    expect(r.ok).toBe(true);
+  it("allows an open part without exit and profit, and no rating", () => {
+    const open = { ...leg, closedAt: "", exitPrice: "", profit: "" };
+    const r = parseTradeForm(form({ ...valid, rating: "", legs: JSON.stringify([leg, open]) }));
+    expect(r.ok && r.data.legs[1]).toMatchObject({ closedAt: null, exitPrice: null, profit: null });
   });
 
-  it("reports missing and invalid fields", () => {
-    const r = parseTradeForm(form({ ...valid, instrumentId: "", entryPrice: "", rating: "7", closedAt: "2026-12-14T10:00" }));
+  it("reports missing and invalid fields per part", () => {
+    const bad = { ...leg, entryPrice: "", closedAt: "2026-12-14T10:00" };
+    const r = parseTradeForm(form({ ...valid, instrumentId: "", rating: "7", legs: JSON.stringify([leg, bad]) }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["closedAt", "entryPrice", "instrumentId", "rating"]);
+    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["instrumentId", "legs.1.closedAt", "legs.1.entryPrice", "rating"]);
+  });
+
+  it("needs at least one part", () => {
+    const r = parseTradeForm(form({ ...valid, legs: "[]" }));
+    expect(!r.ok && r.errors.legs).toBeTruthy();
   });
 });
 

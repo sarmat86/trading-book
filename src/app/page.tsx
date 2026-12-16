@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ExpandableRow } from "@/components/expandable-row";
+import { LegsTable } from "@/components/legs-table";
 import { Rating } from "@/components/rating";
 import { TagChip } from "@/components/tag-chip";
 import { TradeFilters } from "@/components/trade-filters";
@@ -65,11 +67,14 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
                 <th className="px-4 py-2 text-right font-medium">Pipsy</th>
                 <th className="px-4 py-2 text-right font-medium">Wynik</th>
                 <th className="px-4 py-2 font-medium">Ocena</th>
+                <th className="px-2 py-2"><span className="sr-only">Części</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((t) => (
-                <tr key={t.id} className="group relative hover:bg-slate-50">
+                <ExpandableRow key={t.id} colSpan={8}
+                  detailsLabel={t.legs.length > 1 ? `${t.legs.length} części` : undefined}
+                  details={t.legs.length > 1 ? <LegsTable legs={t.legs} currency={currency} compact /> : undefined}>
                   <td className="px-4 py-2 whitespace-nowrap">
                     <Link href={`/trades/${t.id}`} className="after:absolute after:inset-0">{formatDateTime(t.openedAt)}</Link>
                   </td>
@@ -93,7 +98,7 @@ async function Trades({ searchParams }: { searchParams: Promise<Record<string, s
                     {formatMoney(t.profit, currency)}
                   </td>
                   <td className="px-4 py-2"><Rating value={t.rating} /></td>
-                </tr>
+                </ExpandableRow>
               ))}
             </tbody>
           </table>

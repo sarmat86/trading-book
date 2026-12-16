@@ -14,8 +14,10 @@ import {
   tagGroups,
   tags,
   trades,
+  tradeLegs,
   tradeTags,
 } from "@/db/schema";
+import { legTotals } from "@/lib/legs";
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_SCREENSHOT_BYTES,
@@ -176,7 +178,9 @@ export async function deleteTag(fd: FormData) {
 export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionState> {
   const parsed = parseTradeForm(fd);
   if (!parsed.ok) return { errors: parsed.errors, error: "Popraw zaznaczone pola." };
-  const { tagIds, ...values } = parsed.data;
+  const { tagIds, legs, ...meta } = parsed.data;
+  // The trade's own prices, size, times and profit are totals of its parts.
+  const values = { ...meta, ...legTotals(legs) };
 
   const files = fd.getAll("screenshots").filter((f): f is File => f instanceof File && f.size > 0);
   for (const f of files) {
@@ -206,9 +210,11 @@ export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionSta
     if (tradeId) {
       tx.update(trades).set(values).where(eq(trades.id, tradeId)).run();
       tx.delete(tradeTags).where(eq(tradeTags.tradeId, tradeId)).run();
+      tx.delete(tradeLegs).where(eq(tradeLegs.tradeId, tradeId)).run();
     } else {
       tradeId = tx.insert(trades).values(values).returning({ id: trades.id }).get().id;
     }
+    tx.insert(tradeLegs).values(legs.map((l, position) => ({ ...l, tradeId: tradeId!, position }))).run();
     if (tagIds.length) tx.insert(tradeTags).values(tagIds.map((tagId) => ({ tradeId: tradeId!, tagId }))).run();
 
     if (removeIds.length) {

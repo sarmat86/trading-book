@@ -92,6 +92,24 @@ export const trades = sqliteTable("trades", {
   updatedAt: timestamp("updated_at").$onUpdate(() => new Date().toISOString()),
 });
 
+// One part of a trade: an entry (first one or an add-on) with its own close.
+// A partial close is a part split off with its own size, close and profit.
+// The trade's own price, size, time and profit columns are recomputed from
+// its parts on every save, so lists and filters read them directly.
+export const tradeLegs = sqliteTable("trade_legs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tradeId: integer("trade_id")
+    .notNull()
+    .references(() => trades.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  openedAt: text("opened_at").notNull(),
+  closedAt: text("closed_at"),
+  entryPrice: real("entry_price").notNull(),
+  exitPrice: real("exit_price"),
+  size: real("size").notNull(),
+  profit: real("profit"),
+});
+
 export const tradeTags = sqliteTable(
   "trade_tags",
   {

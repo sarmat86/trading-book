@@ -7,6 +7,7 @@ import {
   tagGroups,
   tags,
   trades,
+  tradeLegs,
   tradeTags,
 } from "@/db/schema";
 import type { TradeFilter } from "./filters";
@@ -135,6 +136,7 @@ export function listTrades(db: DB, filter: TradeFilter) {
     .all();
 
   const tagsByTrade = tagsForTrades(db, rows.map((r) => r.id));
+  const legsByTrade = legsForTrades(db, rows.map((r) => r.id));
   return rows.map((r) => {
     const tradeTagList = tagsByTrade.get(r.id) ?? [];
     return {
@@ -142,8 +144,29 @@ export function listTrades(db: DB, filter: TradeFilter) {
       pips: calcPips(r.direction, r.entryPrice, r.exitPrice, r.pipSize),
       tags: tradeTagList,
       tagScore: tagScore(tradeTagList),
+      legs: (legsByTrade.get(r.id) ?? []).map((l) => ({ ...l, pips: calcPips(r.direction, l.entryPrice, l.exitPrice, r.pipSize) })),
     };
   });
+}
+
+export type TradeLeg = typeof tradeLegs.$inferSelect;
+
+/** Parts of each trade, in the order they were entered. */
+function legsForTrades(db: DB, tradeIds: number[]) {
+  const map = new Map<number, TradeLeg[]>();
+  if (tradeIds.length === 0) return map;
+  const rows = db
+    .select()
+    .from(tradeLegs)
+    .where(inArray(tradeLegs.tradeId, tradeIds))
+    .orderBy(asc(tradeLegs.position), asc(tradeLegs.id))
+    .all();
+  for (const leg of rows) {
+    const arr = map.get(leg.tradeId) ?? [];
+    arr.push(leg);
+    map.set(leg.tradeId, arr);
+  }
+  return map;
 }
 
 export type TradeTag = { id: number; name: string; color: string; points: number };
@@ -238,6 +261,10 @@ export function getTrade(db: DB, id: number) {
     pips: calcPips(row.trade.direction, row.trade.entryPrice, row.trade.exitPrice, row.instrument.pipSize),
     tags: tagList,
     tagScore: tagScore(tagList),
+    legs: (legsForTrades(db, [id]).get(id) ?? []).map((l) => ({
+      ...l,
+      pips: calcPips(row.trade.direction, l.entryPrice, l.exitPrice, row.instrument.pipSize),
+    })),
     screenshots: shots,
   };
 }

@@ -6,6 +6,7 @@ import {
   type Direction,
   type InstrumentType,
 } from "@/db/schema";
+import type { Leg } from "./legs";
 
 export type FieldErrors = Record<string, string>;
 export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors };
@@ -24,19 +25,75 @@ export function parseDecimal(raw: string): number | null | "invalid" {
 
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
+/** A part of a trade as typed in the form: every value is text. */
+export type LegForm = {
+  openedAt: string;
+  closedAt: string;
+  entryPrice: string;
+  exitPrice: string;
+  size: string;
+  profit: string;
+};
+
 export type TradeInput = {
   instrumentId: number;
   direction: Direction;
-  openedAt: string;
-  closedAt: string | null;
-  entryPrice: number;
-  exitPrice: number | null;
-  size: number;
-  profit: number | null;
   rating: number | null;
   description: string | null;
   tagIds: number[];
+  legs: Leg[];
 };
+
+/** Reads the parts sent by the form as JSON in the "legs" field. */
+function readLegForms(fd: FormData): LegForm[] | null {
+  try {
+    const raw: unknown = JSON.parse(str(fd, "legs") || "[]");
+    if (!Array.isArray(raw)) return null;
+    const text = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+    return raw.map((l: Record<string, unknown>) => ({
+      openedAt: text(l?.openedAt),
+      closedAt: text(l?.closedAt),
+      entryPrice: text(l?.entryPrice),
+      exitPrice: text(l?.exitPrice),
+      size: text(l?.size),
+      profit: text(l?.profit),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates one part. Errors go under "legs.<i>.<field>"; returns null when
+ * the part has errors.
+ */
+export function parseLeg(l: LegForm, i: number, errors: FieldErrors): Leg | null {
+  const before = Object.keys(errors).length;
+  const key = (f: string) => `legs.${i}.${f}`;
+  if (!DATETIME.test(l.openedAt)) errors[key("openedAt")] = "Podaj datę i godzinę otwarcia.";
+  const closedAt = l.closedAt === "" ? null : l.closedAt;
+  if (closedAt !== null && !DATETIME.test(closedAt)) errors[key("closedAt")] = "Nieprawidłowa data zamknięcia.";
+  else if (closedAt && DATETIME.test(l.openedAt) && closedAt < l.openedAt)
+    errors[key("closedAt")] = "Zamknięcie nie może być przed otwarciem.";
+
+  const num = (field: keyof LegForm, label: string, required: boolean, positive = false) => {
+    const v = parseDecimal(l[field]);
+    if (v === "invalid") {
+      errors[key(field)] = `${label}: nieprawidłowa liczba.`;
+      return null;
+    }
+    if (v === null && required) errors[key(field)] = `${label}: pole wymagane.`;
+    if (v !== null && positive && v <= 0) errors[key(field)] = `${label}: musi być większe od zera.`;
+    return v;
+  };
+  const entryPrice = num("entryPrice", "Cena otwarcia", true, true);
+  const exitPrice = num("exitPrice", "Cena zamknięcia", false, true);
+  const size = num("size", "Wielkość", true, true);
+  const profit = num("profit", "Zysk / strata", false);
+
+  if (Object.keys(errors).length > before) return null;
+  return { openedAt: l.openedAt, closedAt, entryPrice: entryPrice!, exitPrice, size: size!, profit };
+}
 
 export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
   const errors: FieldErrors = {};
@@ -46,28 +103,15 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
   const direction = str(fd, "direction") as Direction;
   if (!DIRECTIONS.includes(direction)) errors.direction = "Wybierz kierunek.";
 
-  const openedAt = str(fd, "openedAt");
-  if (!DATETIME.test(openedAt)) errors.openedAt = "Podaj datę i godzinę otwarcia.";
-  const closedAtRaw = str(fd, "closedAt");
-  const closedAt = closedAtRaw === "" ? null : closedAtRaw;
-  if (closedAt !== null && !DATETIME.test(closedAt)) errors.closedAt = "Nieprawidłowa data zamknięcia.";
-  if (closedAt && DATETIME.test(openedAt) && closedAt < openedAt)
-    errors.closedAt = "Zamknięcie nie może być przed otwarciem.";
-
-  const num = (key: string, label: string, required: boolean, positive = false) => {
-    const v = parseDecimal(str(fd, key));
-    if (v === "invalid") {
-      errors[key] = `${label}: nieprawidłowa liczba.`;
-      return null;
-    }
-    if (v === null && required) errors[key] = `${label}: pole wymagane.`;
-    if (v !== null && positive && v <= 0) errors[key] = `${label}: musi być większe od zera.`;
-    return v;
-  };
-  const entryPrice = num("entryPrice", "Cena otwarcia", true, true);
-  const exitPrice = num("exitPrice", "Cena zamknięcia", false, true);
-  const size = num("size", "Wielkość pozycji", true, true);
-  const profit = num("profit", "Zysk / strata", false);
+  const legForms = readLegForms(fd);
+  const legs: Leg[] = [];
+  if (legForms === null) errors.legs = "Nieprawidłowe dane części zagrania.";
+  else if (legForms.length === 0) errors.legs = "Dodaj co najmniej jedno wejście.";
+  else
+    legForms.forEach((l, i) => {
+      const leg = parseLeg(l, i, errors);
+      if (leg) legs.push(leg);
+    });
 
   const ratingRaw = str(fd, "rating");
   const rating = ratingRaw === "" ? null : Number(ratingRaw);
@@ -85,22 +129,7 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
   ];
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    data: {
-      instrumentId,
-      direction,
-      openedAt,
-      closedAt,
-      entryPrice: entryPrice!,
-      exitPrice,
-      size: size!,
-      profit,
-      rating,
-      description,
-      tagIds,
-    },
-  };
+  return { ok: true, data: { instrumentId, direction, rating, description, tagIds, legs } };
 }
 
 export type InstrumentInput = {

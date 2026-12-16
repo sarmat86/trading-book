@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DeleteTradeButton } from "@/components/delete-trade-button";
+import { LegsTable } from "@/components/legs-table";
 import { Gallery } from "@/components/gallery";
 import { Rating } from "@/components/rating";
 import { TagChip } from "@/components/tag-chip";
@@ -24,11 +25,12 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
   const [trade, currency] = await Promise.all([getTrade(Number(id)), getCurrency()]);
   if (!trade) notFound();
 
+  const scaled = trade.legs.length > 1;
   const facts: [string, React.ReactNode][] = [
-    ["Otwarcie", formatDateTime(trade.openedAt)],
-    ["Zamknięcie", formatDateTime(trade.closedAt)],
-    ["Cena otwarcia", formatNumber(trade.entryPrice)],
-    ["Cena zamknięcia", formatNumber(trade.exitPrice)],
+    [scaled ? "Pierwsze wejście" : "Otwarcie", formatDateTime(trade.openedAt)],
+    [scaled ? "Ostatnie zamknięcie" : "Zamknięcie", formatDateTime(trade.closedAt)],
+    [scaled ? "Śr. cena otwarcia" : "Cena otwarcia", formatNumber(trade.entryPrice)],
+    [scaled ? "Śr. cena zamknięcia" : "Cena zamknięcia", formatNumber(trade.exitPrice)],
     ["Wielkość", `${formatNumber(trade.size)} lot`],
     ["Ocena", <Rating key="r" value={trade.rating} />],
     ["Punkty tagów", <span key="s" className={`font-semibold ${resultClass(trade.tagScore)}`}>{formatPoints(trade.tagScore)}</span>],
@@ -64,6 +66,13 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
           </div>
         ))}
       </dl>
+
+      {scaled && (
+        <section className="card overflow-x-auto">
+          <h2 className="label px-4 pt-4">Wejścia i zamknięcia ({trade.legs.length})</h2>
+          <LegsTable legs={trade.legs} currency={currency} />
+        </section>
+      )}
 
       {trade.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

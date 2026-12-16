@@ -24,13 +24,27 @@ export function openDb(file: string): DB {
   return db;
 }
 
-const globalForDb = globalThis as unknown as { tradingBookDb?: DB };
+const globalForDb = globalThis as unknown as { tradingBookDb?: DB; migrationsStamp?: number };
 
-/** The app's database, created once per server process. */
+const JOURNAL = path.join(/*turbopackIgnore: true*/ MIGRATIONS_DIR, "meta", "_journal.json");
+const journalStamp = () => fs.statSync(JOURNAL).mtimeMs;
+
+/**
+ * The app's database, created once per server process. When a new migration
+ * appears while the dev server runs, it is applied on the next request, so
+ * no restart is needed.
+ */
 export function getDb(): DB {
   if (!globalForDb.tradingBookDb) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    globalForDb.migrationsStamp = journalStamp();
     globalForDb.tradingBookDb = openDb(path.join(DATA_DIR, "trading-book.db"));
+  } else if (process.env.NODE_ENV !== "production") {
+    const stamp = journalStamp();
+    if (stamp !== globalForDb.migrationsStamp) {
+      migrate(globalForDb.tradingBookDb, { migrationsFolder: MIGRATIONS_DIR });
+      globalForDb.migrationsStamp = stamp;
+    }
   }
   return globalForDb.tradingBookDb;
 }

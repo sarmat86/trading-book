@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { saveTrade } from "@/app/actions";
-import { formatPips, resultClass } from "@/lib/format";
-import { calcPips } from "@/lib/pips";
 import type { TagGroupWithTags } from "@/lib/queries";
-import { ALLOWED_IMAGE_TYPES, MAX_SCREENSHOT_BYTES, parseDecimal } from "@/lib/validation";
+import { ALLOWED_IMAGE_TYPES, MAX_SCREENSHOT_BYTES } from "@/lib/validation";
+import { emptyLeg, LegsEditor, type LegForm } from "./legs-editor";
 import { TagPicker } from "./tag-picker";
 
 type InstrumentOption = { id: number; symbol: string; name: string | null; pipSize: number };
@@ -15,12 +14,7 @@ export type TradeFormValues = {
   id: number;
   instrumentId: number;
   direction: "long" | "short";
-  openedAt: string;
-  closedAt: string | null;
-  entryPrice: number;
-  exitPrice: number | null;
-  size: number;
-  profit: number | null;
+  legs: { openedAt: string; closedAt: string | null; entryPrice: number; exitPrice: number | null; size: number; profit: number | null }[];
   rating: number | null;
   description: string | null;
   tagIds: number[];
@@ -31,7 +25,7 @@ const numText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpenedAt = "" }: {
   instruments: InstrumentOption[];
-  /** Pre-filled open time for a new trade, "YYYY-MM-DDTHH:mm". */
+  /** Pre-filled open time of a new trade's first entry, "YYYY-MM-DDTHH:mm". */
   defaultOpenedAt?: string;
   tagGroups: TagGroupWithTags[];
   currency: string;
@@ -42,12 +36,18 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
 
   const [instrumentId, setInstrumentId] = useState(numText(trade?.instrumentId));
   const [direction, setDirection] = useState<"long" | "short">(trade?.direction ?? "long");
-  const [openedAt, setOpenedAt] = useState(trade?.openedAt ?? defaultOpenedAt);
-  const [closedAt, setClosedAt] = useState(trade?.closedAt ?? "");
-  const [entryPrice, setEntryPrice] = useState(numText(trade?.entryPrice));
-  const [exitPrice, setExitPrice] = useState(numText(trade?.exitPrice));
-  const [size, setSize] = useState(numText(trade?.size));
-  const [profit, setProfit] = useState(numText(trade?.profit));
+  const [legs, setLegs] = useState<LegForm[]>(() =>
+    trade?.legs.length
+      ? trade.legs.map((l) => ({
+          openedAt: l.openedAt,
+          closedAt: l.closedAt ?? "",
+          entryPrice: numText(l.entryPrice),
+          exitPrice: numText(l.exitPrice),
+          size: numText(l.size),
+          profit: numText(l.profit),
+        }))
+      : [emptyLeg(defaultOpenedAt)],
+  );
   const [rating, setRating] = useState<number | null>(trade?.rating ?? null);
   const [description, setDescription] = useState(trade?.description ?? "");
   const [tagIds, setTagIds] = useState<number[]>(trade?.tagIds ?? []);
@@ -56,12 +56,6 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
   const [removed, setRemoved] = useState<string[]>([]);
 
   const instrument = instruments.find((i) => String(i.id) === instrumentId);
-  const pips = useMemo(() => {
-    const entry = parseDecimal(entryPrice);
-    const exit = parseDecimal(exitPrice);
-    if (!instrument || typeof entry !== "number" || typeof exit !== "number") return null;
-    return calcPips(direction, entry, exit, instrument.pipSize);
-  }, [instrument, direction, entryPrice, exitPrice]);
 
   const addFiles = useCallback((list: Iterable<File>) => {
     const ok: File[] = [];
@@ -135,49 +129,6 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
         </div>
 
         <div className="sm:col-span-2">
-          <label className="label" htmlFor="openedAt">Otwarcie</label>
-          <input id="openedAt" type="datetime-local" name="openedAt" className={field("openedAt")} required
-            value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} />
-          {err("openedAt")}
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label" htmlFor="closedAt">Zamknięcie</label>
-          <input id="closedAt" type="datetime-local" name="closedAt" className={field("closedAt")}
-            value={closedAt} onChange={(e) => setClosedAt(e.target.value)} />
-          {err("closedAt")}
-        </div>
-
-        <div>
-          <label className="label" htmlFor="entryPrice">Cena otwarcia</label>
-          <input id="entryPrice" name="entryPrice" inputMode="decimal" className={field("entryPrice")} required
-            value={entryPrice} onChange={(e) => setEntryPrice(e.target.value)} />
-          {err("entryPrice")}
-        </div>
-        <div>
-          <label className="label" htmlFor="exitPrice">Cena zamknięcia</label>
-          <input id="exitPrice" name="exitPrice" inputMode="decimal" className={field("exitPrice")}
-            value={exitPrice} onChange={(e) => setExitPrice(e.target.value)} />
-          {err("exitPrice")}
-        </div>
-        <div>
-          <label className="label" htmlFor="size">Wielkość (loty)</label>
-          <input id="size" name="size" inputMode="decimal" className={field("size")} required
-            value={size} onChange={(e) => setSize(e.target.value)} />
-          {err("size")}
-        </div>
-        <div>
-          <span className="label">Pipsy</span>
-          <p className={`px-1 py-2 text-lg font-semibold ${resultClass(pips)}`}>{formatPips(pips)}</p>
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="label" htmlFor="profit">Zysk / strata ({currency})</label>
-          <input id="profit" name="profit" inputMode="decimal" placeholder="np. 250 albo -120,50"
-            className={`${field("profit")} ${resultClass(typeof parseDecimal(profit) === "number" ? (parseDecimal(profit) as number) : null)}`}
-            value={profit} onChange={(e) => setProfit(e.target.value)} />
-          {err("profit")}
-        </div>
-        <div className="sm:col-span-2">
           <span className="label">Ocena</span>
           <input type="hidden" name="rating" value={rating ?? ""} />
           <div className="flex items-center gap-1">
@@ -192,6 +143,18 @@ export function TradeForm({ instruments, tagGroups, currency, trade, defaultOpen
           </div>
           {err("rating")}
         </div>
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <div>
+          <h2 className="font-medium">Wejścia i zamknięcia</h2>
+          <p className="text-xs text-slate-500">
+            Każda dokładka to osobna część z własną ceną, wielkością i zyskiem. Gdy zamykasz część pozycji, kliknij
+            „Podziel” i wpisz zamknięcie tylko w jednej z połówek. Zysk całego zagrania to suma części.
+          </p>
+        </div>
+        <LegsEditor legs={legs} onChange={setLegs} direction={direction} pipSize={instrument?.pipSize ?? null}
+          currency={currency} errors={errors} />
       </section>
 
       <section className="card space-y-3 p-4">
