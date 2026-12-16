@@ -1,0 +1,1 @@
+ALTER TABLE `instruments` ADD `contract_kind` text DEFAULT 'cfd' NOT NULL;
