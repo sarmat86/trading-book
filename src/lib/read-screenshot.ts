@@ -9,8 +9,8 @@ Read the position's values into the JSON schema.
 - Prices and volume: copy the digits exactly; ignore thousands separators (spaces) and treat a decimal comma as a dot.
 - Times: use the date and time shown, without converting the time zone, as YYYY-MM-DDTHH:mm.
 - Direction: Buy/Kupno = long, Sell/Sprzedaż = short.
-- positionId: the position number ("ID Pozycji" / "Nr pozycji" / "Position ID"), never the order id ("ID Zlecenia" / "Order ID").
-- profit: the net result in the account currency, i.e. "Zysk/strata" / "Profit" (after rollover, swap and commission), not "Zysk brutto" / gross profit. For an open position, use the current result if shown.
+- positionId: the position number ("ID Pozycji" / "Numer Pozycji" / "Nr pozycji" / "Position ID"), never the order id ("ID Zlecenia" / "Numer zlecenia" / "Order ID").
+- profit: the net result in the account currency, i.e. "Zysk/strata" / "Zysk netto" / "Profit" (after rollover, swap and commission), not "Zysk brutto" / gross profit. For an open position, use the current result if shown.
 - Use null for anything that is not visible. Do not guess.`;
 
 export class ReaderError extends Error {}

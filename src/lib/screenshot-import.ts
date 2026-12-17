@@ -34,8 +34,12 @@ export const READ_POSITION_SCHEMA = {
   properties: {
     positionId: { type: ["string", "null"], description: "Position number (Nr pozycji / Position ID), digits only." },
     symbol: { type: ["string", "null"], description: "Instrument symbol exactly as shown, e.g. US100, EURUSD, DE40." },
-    instrumentType: { type: ["string", "null"], enum: [...INSTRUMENT_TYPES, null] },
-    direction: { type: ["string", "null"], enum: [...DIRECTIONS, null], description: "Buy = long, Sell = short." },
+    // An enum may not mix with a nullable type list, so null is a separate branch.
+    instrumentType: { anyOf: [{ type: "string", enum: [...INSTRUMENT_TYPES] }, { type: "null" }] },
+    direction: {
+      anyOf: [{ type: "string", enum: [...DIRECTIONS] }, { type: "null" }],
+      description: "Buy = long, Sell = short.",
+    },
     volume: { type: ["number", "null"], description: "Volume in lots." },
     openPrice: { type: ["number", "null"] },
     openedAt: { type: ["string", "null"], description: "Open time as shown, formatted YYYY-MM-DDTHH:mm." },
