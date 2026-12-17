@@ -62,6 +62,7 @@ async function TradeDetails({ params }: { params: Promise<{ id: string }> }) {
             : <p className={`text-sm ${resultClass(trade.pips)}`}>{formatPips(trade.pips)} pips</p>}
         </div>
         <div className="flex gap-2">
+          <Link href={`/trades/import?do=${trade.id}`} className="btn-secondary">Dokładka ze zrzutu</Link>
           <Link href={`/trades/${trade.id}/edit`} className="btn-secondary">Edytuj</Link>
           <DeleteTradeButton id={trade.id} />
         </div>

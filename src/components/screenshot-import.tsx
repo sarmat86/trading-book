@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { addInstrumentFromImport, readScreenshot } from "@/app/actions";
 import { INSTRUMENT_TYPES, type InstrumentType } from "@/db/schema";
 import { formatDateTime, formatMoney, formatNumber, INSTRUMENT_TYPE_LABELS, resultClass } from "@/lib/format";
@@ -25,6 +26,9 @@ export function ScreenshotImport({ instruments: initialInstruments, brokers, tag
   tagGroups: TagGroupWithTags[];
   currency: string;
 }) {
+  // "?do=12": opened from trade 12's page, so the screenshot is an add-on to it.
+  const doParam = Number(useSearchParams().get("do"));
+  const toTradeId = Number.isInteger(doParam) && doParam > 0 ? doParam : null;
   const [instruments, setInstruments] = useState(initialInstruments);
   const [file, setFile] = useState<{ file: File; url: string } | null>(null);
   const [result, setResult] = useState<Ready | null>(null);
@@ -47,13 +51,14 @@ export function ScreenshotImport({ instruments: initialInstruments, brokers, tag
     startReading(async () => {
       const fd = new FormData();
       fd.append("image", named);
+      if (toTradeId) fd.append("tradeId", String(toTradeId));
       const res = await readScreenshot(fd);
       if ("error" in res) return setError(res.error);
       setResult(res);
       // An add-on goes to the newest open trade on the same side by default.
       setTarget(res.candidates[0] ? String(res.candidates[0].id) : "new");
     });
-  }, []);
+  }, [toTradeId]);
 
   // Ctrl+V reads a screenshot from the clipboard until one has been read;
   // after that the form below takes pasted images as extra screenshots.
@@ -137,9 +142,14 @@ export function ScreenshotImport({ instruments: initialInstruments, brokers, tag
               <Choice value="new" target={target} setTarget={setTarget} label="Nowe zagranie" />
               {result.candidates.map((t) => (
                 <Choice key={t.id} value={String(t.id)} target={target} setTarget={setTarget}
-                  label={`Dokładka do otwartego zagrania nr ${t.id} (otwarte ${formatDateTime(t.openedAt)}, części: ${t.legs.length})`} />
+                  label={`Dokładka do zagrania nr ${t.id} (${t.symbol}, otwarte ${formatDateTime(t.openedAt)}, części: ${t.legs.length})`} />
               ))}
             </fieldset>
+          )}
+          {chosen && !result.existing && (chosen.direction !== r.direction || (instrumentId != null && chosen.instrumentId !== instrumentId)) && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+              Uwaga: zrzut pokazuje inny instrument albo kierunek niż zagranie nr {chosen.id}. Dokładka przyjmie instrument i kierunek zagrania.
+            </p>
           )}
         </div>
       </section>

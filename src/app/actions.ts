@@ -337,16 +337,21 @@ export async function readScreenshot(fd: FormData): Promise<ImportResult> {
     return {
       id: t.id, instrumentId: t.instrumentId, brokerId: t.brokerId, direction: t.direction, rating: t.rating,
       description: t.description, tagIds: t.tags.map((x) => x.id), screenshots: t.screenshots.map((s) => ({ id: s.id })),
-      legs: t.legs.map(legToForm), openedAt: t.openedAt, closedAt: t.closedAt,
+      legs: t.legs.map(legToForm), symbol: t.instrument.symbol, openedAt: t.openedAt, closedAt: t.closedAt,
     };
   };
 
   const existingId = read.positionId ? tradeIdForPosition(db, read.positionId) : null;
   const existing = existingId ? load(existingId) : null;
-  const candidates =
-    !existing && instrument && read.direction
-      ? openTradeIds(db, instrument.id, read.direction).map(load).filter((t): t is ImportTrade => t != null)
-      : [];
+  // Opened from a trade's page: that trade comes first, even if it is closed.
+  const askedId = id(fd, "tradeId");
+  const candidateIds = existing
+    ? []
+    : [...new Set([
+        ...(askedId ? [askedId] : []),
+        ...(instrument && read.direction ? openTradeIds(db, instrument.id, read.direction) : []),
+      ])];
+  const candidates = candidateIds.map(load).filter((t): t is ImportTrade => t != null);
 
   return { read, instrumentId: instrument?.id ?? null, brokerId: broker?.id ?? null, existing, candidates };
 }

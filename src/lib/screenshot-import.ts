@@ -151,6 +151,7 @@ export type ImportTrade = {
   tagIds: number[];
   screenshots: { id: string }[];
   legs: LegForm[];
+  symbol: string;
   openedAt: string;
   closedAt: string | null;
 };
@@ -165,6 +166,6 @@ export type ImportResult =
       brokerId: number | null;
       /** Trade that already has this position number. */
       existing: ImportTrade | null;
-      /** Open trades on the same instrument and side, for an add-on. */
+      /** Trades the screenshot could be an add-on to: the one asked for, then open trades on the same instrument and side. */
       candidates: ImportTrade[];
     };
