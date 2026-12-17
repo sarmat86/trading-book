@@ -307,3 +307,25 @@ export function tagScoreTimeline(
     return { id: r.id, openedAt: r.openedAt, score: r.tagScore, average: Math.round(average * 10) / 10 };
   });
 }
+
+/** The trade that already has a part with this broker position number. */
+export function tradeIdForPosition(db: DB, positionId: string): number | null {
+  const row = db
+    .select({ tradeId: tradeLegs.tradeId })
+    .from(tradeLegs)
+    .where(eq(tradeLegs.brokerPositionId, positionId))
+    .get();
+  return row?.tradeId ?? null;
+}
+
+/** Still-open trades on this instrument and side, newest first: where an add-on most likely belongs. */
+export function openTradeIds(db: DB, instrumentId: number, direction: "long" | "short", limit = 5): number[] {
+  return db
+    .select({ id: trades.id })
+    .from(trades)
+    .where(and(eq(trades.instrumentId, instrumentId), eq(trades.direction, direction), sql`${trades.closedAt} is null`))
+    .orderBy(desc(trades.openedAt), desc(trades.id))
+    .limit(limit)
+    .all()
+    .map((r) => r.id);
+}

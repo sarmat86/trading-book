@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.1",

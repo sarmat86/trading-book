@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { saveTrade } from "@/app/actions";
 import type { TagGroupWithTags } from "@/lib/queries";
-import { ALLOWED_IMAGE_TYPES, MAX_SCREENSHOT_BYTES } from "@/lib/validation";
+import { ALLOWED_IMAGE_TYPES, legToForm, MAX_SCREENSHOT_BYTES } from "@/lib/validation";
 import type { Leg } from "@/lib/legs";
 import { emptyLeg, LegsEditor, type LegForm } from "./legs-editor";
 import { TagPicker } from "./tag-picker";
@@ -25,7 +25,9 @@ export type TradeFormValues = {
 
 const numText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
-export function TradeForm({ instruments, brokers, tagGroups, currency, trade, defaultOpenedAt = "" }: {
+export function TradeForm({
+  instruments, brokers, tagGroups, currency, trade, defaultOpenedAt = "", prefill, initialLegs, initialFiles,
+}: {
   instruments: InstrumentOption[];
   brokers: { id: number; name: string }[];
   /** Pre-filled open time of a new trade's first entry, "YYYY-MM-DDTHH:mm". */
@@ -33,33 +35,37 @@ export function TradeForm({ instruments, brokers, tagGroups, currency, trade, de
   tagGroups: TagGroupWithTags[];
   currency: string;
   trade?: TradeFormValues;
+  /** Starting values of a new trade, e.g. read from a screenshot. */
+  prefill?: { instrumentId: number | null; brokerId: number | null; direction: "long" | "short" | null };
+  /** Parts to start with instead of the trade's saved ones. */
+  initialLegs?: LegForm[];
+  /** New screenshots already added, e.g. the one the trade was read from. */
+  initialFiles?: File[];
 }) {
   const [state, formAction, pending] = useActionState(saveTrade, null);
   const errors = state?.errors ?? {};
 
-  const [instrumentId, setInstrumentId] = useState(numText(trade?.instrumentId));
+  const [instrumentId, setInstrumentId] = useState(numText(trade?.instrumentId ?? prefill?.instrumentId));
   // A new trade starts with the only broker, when there is just one.
   const [brokerId, setBrokerId] = useState(
-    trade ? numText(trade.brokerId) : brokers.length === 1 ? String(brokers[0].id) : "",
+    trade
+      ? numText(trade.brokerId)
+      : prefill?.brokerId
+        ? String(prefill.brokerId)
+        : brokers.length === 1 ? String(brokers[0].id) : "",
   );
-  const [direction, setDirection] = useState<"long" | "short">(trade?.direction ?? "long");
+  const [direction, setDirection] = useState<"long" | "short">(trade?.direction ?? prefill?.direction ?? "long");
   const [legs, setLegs] = useState<LegForm[]>(() =>
-    trade?.legs.length
-      ? trade.legs.map((l) => ({
-          openedAt: l.openedAt,
-          closedAt: l.closedAt ?? "",
-          entryPrice: numText(l.entryPrice),
-          exitPrice: numText(l.exitPrice),
-          size: numText(l.size),
-          profit: numText(l.profit),
-          brokerPositionId: l.brokerPositionId ?? "",
-        }))
-      : [emptyLeg(defaultOpenedAt)],
+    initialLegs?.length
+      ? initialLegs
+      : trade?.legs.length ? trade.legs.map(legToForm) : [emptyLeg(defaultOpenedAt)],
   );
   const [rating, setRating] = useState<number | null>(trade?.rating ?? null);
   const [description, setDescription] = useState(trade?.description ?? "");
   const [tagIds, setTagIds] = useState<number[]>(trade?.tagIds ?? []);
-  const [files, setFiles] = useState<{ file: File; url: string }[]>([]);
+  const [files, setFiles] = useState<{ file: File; url: string }[]>(() =>
+    (initialFiles ?? []).map((file) => ({ file, url: URL.createObjectURL(file) })),
+  );
   const [fileError, setFileError] = useState<string | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
 

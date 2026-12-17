@@ -19,8 +19,12 @@ import {
   tradeTags,
 } from "@/db/schema";
 import { legTotals } from "@/lib/legs";
+import { getTrade, listInstruments, openTradeIds, tradeIdForPosition } from "@/lib/queries";
+import { readPositionScreenshot, ReaderError } from "@/lib/read-screenshot";
+import { matchInstrument, type ImportResult, type ImportTrade } from "@/lib/screenshot-import";
 import {
   ALLOWED_IMAGE_TYPES,
+  legToForm,
   MAX_SCREENSHOT_BYTES,
   MAX_TAG_POINTS,
   parseInstrumentForm,
@@ -294,6 +298,72 @@ async function removeFiles(fileNames: string[]) {
   await Promise.all(
     fileNames.map((name) => fs.rm(uploadPath(name), { force: true })),
   );
+}
+
+// ---------- Import from a screenshot ----------
+
+/**
+ * Reads a position screenshot with Claude and finds where it belongs:
+ * the trade that already has its position number, or open trades it could
+ * be an add-on to. Nothing is saved here; the user confirms in the form.
+ */
+export async function readScreenshot(fd: FormData): Promise<ImportResult> {
+  const file = fd.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "Wklej albo wybierz zrzut ekranu." };
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type))
+    return { error: "Dozwolone są obrazy PNG, JPG, WEBP i GIF." };
+  if (file.size > 5 * 1024 * 1024) return { error: "Zrzut jest większy niż 5 MB." };
+
+  let read;
+  try {
+    read = await readPositionScreenshot(
+      Buffer.from(await file.arrayBuffer()),
+      file.type as "image/png" | "image/jpeg" | "image/webp" | "image/gif",
+    );
+  } catch (e) {
+    if (e instanceof ReaderError) return { error: e.message };
+    console.error(e);
+    return { error: "Nie udało się odczytać zrzutu. Szczegóły są w konsoli serwera." };
+  }
+
+  const db = getDb();
+  const instrument = matchInstrument(read.symbol, listInstruments(db, { includeArchived: true }));
+  const broker = db.select({ id: brokers.id, name: brokers.name }).from(brokers).where(eq(brokers.archived, false)).all()
+    .find((b) => /xtb/i.test(b.name));
+
+  const load = (tradeId: number): ImportTrade | null => {
+    const t = getTrade(db, tradeId);
+    if (!t) return null;
+    return {
+      id: t.id, instrumentId: t.instrumentId, brokerId: t.brokerId, direction: t.direction, rating: t.rating,
+      description: t.description, tagIds: t.tags.map((x) => x.id), screenshots: t.screenshots.map((s) => ({ id: s.id })),
+      legs: t.legs.map(legToForm), openedAt: t.openedAt, closedAt: t.closedAt,
+    };
+  };
+
+  const existingId = read.positionId ? tradeIdForPosition(db, read.positionId) : null;
+  const existing = existingId ? load(existingId) : null;
+  const candidates =
+    !existing && instrument && read.direction
+      ? openTradeIds(db, instrument.id, read.direction).map(load).filter((t): t is ImportTrade => t != null)
+      : [];
+
+  return { read, instrumentId: instrument?.id ?? null, brokerId: broker?.id ?? null, existing, candidates };
+}
+
+/** Adds an instrument the screenshot named but the list does not have yet. */
+export async function addInstrumentFromImport(fd: FormData): Promise<{ error: string } | { id: number; symbol: string; pipSize: number }> {
+  const parsed = parseInstrumentForm(fd);
+  if (!parsed.ok) return { error: Object.values(parsed.errors)[0] };
+  const db = getDb();
+  try {
+    const row = db.insert(instruments).values(parsed.data).returning().get();
+    revalidateAll();
+    return { id: row.id, symbol: row.symbol, pipSize: row.pipSize };
+  } catch (e) {
+    if (isUniqueError(e)) return { error: `Instrument ${parsed.data.symbol} już istnieje.` };
+    throw e;
+  }
 }
 
 // ---------- Settings ----------

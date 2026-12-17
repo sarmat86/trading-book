@@ -11,6 +11,25 @@ Osobisty dziennik zagrań tradingowych. Działa lokalnie na Twoim komputerze i o
 - **Screenshoty**: przeciągnij pliki, wklej ze schowka (Ctrl+V) albo wybierz z dysku. Podgląd na pełnym ekranie (strzałki przełączają, Esc zamyka).
 - **Lista z filtrami**: tagi (wszystkie wybrane albo dowolny z nich), instrument, kierunek, wynik, ocena, zakres dat. Pod filtrami podsumowanie: liczba zagrań, wynik, pipsy, skuteczność, średnia ocena. Filtr jest w adresie strony, więc widok można dodać do zakładek.
 
+## Zagranie ze zrzutu ekranu (Claude)
+
+Zakładka **Ze zrzutu**: wklej (Ctrl+V) zrzut okna „Szczegóły pozycji” z xStation. Claude (model `claude-opus-5-5`) odczyta instrument, kierunek, wolumen, ceny, czasy, numer pozycji („ID Pozycji”) i zysk netto („Zysk/strata”), a aplikacja wypełni formularz. Nic się nie zapisuje, dopóki nie klikniesz „Zapisz”. Zrzut dołącza się do screenshotów zagrania.
+
+- **Nowy numer pozycji**: nowe zagranie. Jeśli masz otwarte zagranie na tym samym instrumencie i w tym samym kierunku, domyślnie proponowana jest dokładka do niego (można zmienić na nowe zagranie).
+- **Znany numer pozycji**: uzupełnia tę część zagrania (np. zamknięcie i zysk po zamknięciu pozycji).
+- **Instrumentu nie ma na liście**: pojawia się krótki formularz, żeby go dodać.
+
+Wymaga dostępu do Claude API (płatne za użycie, około 1–3 grosze za zrzut). Konto zakładasz na https://platform.claude.com, potem jedno z dwóch:
+
+1. `ant auth login` (logowanie w przeglądarce, bez klucza), albo
+2. klucz API w pliku `.env.local` w katalogu projektu:
+
+   ```
+   ANTHROPIC_API_KEY=sk-ant-...
+   ```
+
+Po zmianie `.env.local` uruchom aplikację ponownie. Plik jest w `.gitignore`.
+
 ## Uruchomienie (Windows, macOS, Linux)
 
 Wymagany Node.js 22 lub nowszy.

@@ -36,6 +36,21 @@ export type LegForm = {
   brokerPositionId: string;
 };
 
+const numText = (n: number | null | undefined) => (n == null ? "" : String(n));
+
+/** A saved part in the form's text values. */
+export function legToForm(l: Leg): LegForm {
+  return {
+    openedAt: l.openedAt,
+    closedAt: l.closedAt ?? "",
+    entryPrice: numText(l.entryPrice),
+    exitPrice: numText(l.exitPrice),
+    size: numText(l.size),
+    profit: numText(l.profit),
+    brokerPositionId: l.brokerPositionId ?? "",
+  };
+}
+
 export const LEG_FIELDS: (keyof LegForm)[] = [
   "openedAt", "closedAt", "entryPrice", "exitPrice", "size", "profit", "brokerPositionId",
 ];

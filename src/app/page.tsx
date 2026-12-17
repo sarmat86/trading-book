@@ -16,7 +16,10 @@ export default function TradesPage({ searchParams }: PageProps<"/">) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Zagrania</h1>
-        <Link href="/trades/new" className="btn-primary">+ Dodaj zagranie</Link>
+        <div className="flex gap-2">
+          <Link href="/trades/import" className="btn-secondary">Dodaj ze zrzutu</Link>
+          <Link href="/trades/new" className="btn-primary">+ Dodaj zagranie</Link>
+        </div>
       </div>
       <Suspense fallback={<p className="text-slate-500">Wczytywanie…</p>}>
         <Trades searchParams={searchParams} />
