@@ -99,3 +99,19 @@ describe("listTagGroups", () => {
     expect(groups[0].tags.find((t) => t.name === "Breakout")?.tradeCount).toBe(2);
   });
 });
+
+describe("import lookups", () => {
+  it("finds the trade of a position number and open trades for an add-on", async () => {
+    const { tradeLegs } = await import("@/db/schema");
+    const { openTradeIds, tradeIdForPosition } = await import("./queries");
+    const open = db.insert(trades).values({
+      instrumentId: ids.eur, direction: "long", openedAt: "2026-12-05T09:00", entryPrice: 1.05, size: 1,
+    }).returning().get();
+    db.insert(tradeLegs).values({ tradeId: open.id, openedAt: "2026-12-05T09:00", entryPrice: 1.05, size: 1, brokerPositionId: "123" }).run();
+    expect(tradeIdForPosition(db, "123")).toBe(open.id);
+    expect(tradeIdForPosition(db, "456")).toBeNull();
+    // Fixture trades have no close time, so t1 counts as open too; newest first.
+    expect(openTradeIds(db, ids.eur, "long")).toEqual([open.id, ids.t1]);
+    expect(openTradeIds(db, ids.dax, "long")).toEqual([]);
+  });
+});
