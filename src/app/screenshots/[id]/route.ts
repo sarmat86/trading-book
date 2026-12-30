@@ -2,12 +2,15 @@ import fs from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { connection } from "next/server";
 import { getDb, uploadPath } from "@/db";
-import { screenshots } from "@/db/schema";
+import { screenshots, thoughtImages } from "@/db/schema";
 
 export async function GET(_req: Request, ctx: RouteContext<"/screenshots/[id]">) {
   await connection();
   const { id } = await ctx.params;
-  const shot = getDb().select().from(screenshots).where(eq(screenshots.id, id)).get();
+  const db = getDb();
+  const shot =
+    db.select().from(screenshots).where(eq(screenshots.id, id)).get() ??
+    db.select().from(thoughtImages).where(eq(thoughtImages.id, id)).get();
   if (!shot) return new Response("Nie znaleziono", { status: 404 });
   try {
     const body = await fs.readFile(uploadPath(shot.fileName));

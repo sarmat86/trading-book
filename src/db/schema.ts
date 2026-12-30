@@ -146,6 +146,59 @@ export const screenshots = sqliteTable("screenshots", {
   createdAt: timestamp("created_at"),
 });
 
+// Trading thoughts saved from X (Twitter), re-read before a trade. The text is
+// a local copy, so it stays even when the post is deleted.
+export const thoughts = sqliteTable("thoughts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  // Number of the post on X, so the same post is never saved twice.
+  xPostId: text("x_post_id").unique(),
+  url: text("url"),
+  author: text("author"),
+  // Without the "@".
+  handle: text("handle"),
+  // "YYYY-MM-DD": X's embed data has no time of day.
+  postedOn: text("posted_on"),
+  text: text("text").notNull().default(""),
+  comment: text("comment"),
+  starred: integer("starred", { mode: "boolean" }).notNull().default(false),
+  // Last time it was shown in a pre-trade review.
+  lastReviewedAt: text("last_reviewed_at"),
+  createdAt: timestamp("created_at"),
+  updatedAt: timestamp("updated_at").$onUpdate(() => new Date().toISOString()),
+});
+
+// Topics of thoughts. Kept apart from trade tags on purpose.
+export const thoughtTags = sqliteTable("thought_tags", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("#64748b"),
+  createdAt: timestamp("created_at"),
+});
+
+export const thoughtTagLinks = sqliteTable(
+  "thought_tag_links",
+  {
+    thoughtId: integer("thought_id")
+      .notNull()
+      .references(() => thoughts.id, { onDelete: "cascade" }),
+    tagId: integer("tag_id")
+      .notNull()
+      .references(() => thoughtTags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.thoughtId, t.tagId] })],
+);
+
+export const thoughtImages = sqliteTable("thought_images", {
+  id: text("id").primaryKey(),
+  thoughtId: integer("thought_id")
+    .notNull()
+    .references(() => thoughts.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at"),
+});
+
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

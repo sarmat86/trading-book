@@ -11,6 +11,14 @@ Osobisty dziennik zagrań tradingowych. Działa lokalnie na Twoim komputerze i o
 - **Screenshoty**: przeciągnij pliki, wklej ze schowka (Ctrl+V) albo wybierz z dysku. Podgląd na pełnym ekranie (strzałki przełączają, Esc zamyka).
 - **Lista z filtrami**: tagi (wszystkie wybrane albo dowolny z nich), instrument, kierunek, wynik, ocena, zakres dat. Pod filtrami podsumowanie: liczba zagrań, wynik, pipsy, skuteczność, średnia ocena. Filtr jest w adresie strony, więc widok można dodać do zakładek.
 
+## Myśli z X
+
+Zakładka **Myśli** to prywatna biblioteka wpisów z X (Twittera) o tradingu.
+
+- **Dodawanie**: wklej link do wpisu, a aplikacja pobierze treść, autora i datę. Nie potrzeba konta ani klucza API. Treść zapisuje się lokalnie, więc zostaje nawet po usunięciu wpisu. X ucina długie wpisy i nie przekazuje obrazów, dlatego tekst można poprawić, a zrzut ekranu dołączyć (Ctrl+V). Link nie jest wymagany.
+- **Porządek**: własny komentarz, gwiazdka, tagi (osobne od tagów zagrań), wyszukiwarka i filtry.
+- **Przegląd przed zagraniem**: przycisk w Myślach i przy nowym zagraniu. Pokazuje 5 myśli: najpierw do 3 z gwiazdką, potem pozostałe, zaczynając od tych, których najdłużej nie widziałeś. Otwiera się nad formularzem, więc wpisane dane zostają.
+
 ## Zagranie ze zrzutu ekranu (Claude)
 
 Zakładka **Ze zrzutu**: wklej (Ctrl+V) zrzut okna „Szczegóły pozycji” z xStation. Claude (model `claude-opus-5-5`) odczyta instrument, kierunek, wolumen, ceny, czasy, numer pozycji („ID Pozycji”) i zysk netto („Zysk/strata”), a aplikacja wypełni formularz. Nic się nie zapisuje, dopóki nie klikniesz „Zapisz”. Zrzut dołącza się do screenshotów zagrania.

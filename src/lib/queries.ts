@@ -7,12 +7,17 @@ import {
   settings,
   tagGroups,
   tags,
+  thoughtImages,
+  thoughts,
+  thoughtTagLinks,
+  thoughtTags,
   trades,
   tradeLegs,
   tradeTags,
 } from "@/db/schema";
 import type { TradeFilter } from "./filters";
 import { calcPips } from "./pips";
+import type { Thought } from "./thoughts";
 
 export const DEFAULT_CURRENCY = "PLN";
 
@@ -328,4 +333,51 @@ export function openTradeIds(db: DB, instrumentId: number, direction: "long" | "
     .limit(limit)
     .all()
     .map((r) => r.id);
+}
+
+/** All saved thoughts with their tags and images, newest first. */
+export function listThoughts(db: DB): Thought[] {
+  const rows = db.select().from(thoughts).orderBy(desc(thoughts.createdAt), desc(thoughts.id)).all();
+  const tagRows = db
+    .select({ thoughtId: thoughtTagLinks.thoughtId, id: thoughtTags.id, name: thoughtTags.name, color: thoughtTags.color })
+    .from(thoughtTagLinks)
+    .innerJoin(thoughtTags, eq(thoughtTagLinks.tagId, thoughtTags.id))
+    .orderBy(asc(thoughtTags.name))
+    .all();
+  const images = db
+    .select({ id: thoughtImages.id, thoughtId: thoughtImages.thoughtId })
+    .from(thoughtImages)
+    .orderBy(asc(thoughtImages.position))
+    .all();
+  const tagsOf = Map.groupBy(tagRows, (t) => t.thoughtId);
+  const imagesOf = Map.groupBy(images, (i) => i.thoughtId);
+  return rows.map((r) => ({
+    id: r.id,
+    url: r.url,
+    author: r.author,
+    handle: r.handle,
+    postedOn: r.postedOn,
+    text: r.text,
+    comment: r.comment,
+    starred: r.starred,
+    lastReviewedAt: r.lastReviewedAt,
+    tags: (tagsOf.get(r.id) ?? []).map(({ id, name, color }) => ({ id, name, color })),
+    imageIds: (imagesOf.get(r.id) ?? []).map((i) => i.id),
+  }));
+}
+
+export type ThoughtTagRow = { id: number; name: string; color: string; thoughtCount: number };
+
+export function listThoughtTags(db: DB): ThoughtTagRow[] {
+  const usage = sql<number>`(select count(*) from ${thoughtTagLinks} where ${thoughtTagLinks.tagId} = ${thoughtTags.id})`;
+  return db
+    .select({ id: thoughtTags.id, name: thoughtTags.name, color: thoughtTags.color, thoughtCount: usage.mapWith(Number) })
+    .from(thoughtTags)
+    .orderBy(asc(thoughtTags.name))
+    .all();
+}
+
+/** The thought already saved from this X post. */
+export function thoughtIdForPost(db: DB, xPostId: string): number | null {
+  return db.select({ id: thoughts.id }).from(thoughts).where(eq(thoughts.xPostId, xPostId)).get()?.id ?? null;
 }

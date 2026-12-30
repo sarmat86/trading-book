@@ -6,9 +6,21 @@ import type { TagRow } from "@/lib/queries";
 import { formatPoints } from "@/lib/format";
 import { TagChip } from "./tag-chip";
 
-const PALETTE = ["#2563eb", "#16a34a", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#64748b"];
+export const TAG_PALETTE = ["#2563eb", "#16a34a", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#64748b"];
 
 type Group = { id: number | null; name: string };
+
+export function ColorPicker({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  return (
+    <span className="flex gap-1" role="radiogroup" aria-label="Kolor">
+      {TAG_PALETTE.map((c) => (
+        <button key={c} type="button" role="radio" aria-checked={color === c} onClick={() => onChange(c)}
+          className={`h-5 w-5 rounded-full ${color === c ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
+          style={{ backgroundColor: c }} title={c} />
+      ))}
+    </span>
+  );
+}
 
 export function TagForm({ groupId, groups, tag, onDone }: {
   groupId: number | null;
@@ -18,7 +30,7 @@ export function TagForm({ groupId, groups, tag, onDone }: {
 }) {
   const [state, action, pending] = useActionState(saveTag, null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [color, setColor] = useState(tag?.color ?? PALETTE[0]);
+  const [color, setColor] = useState(tag?.color ?? TAG_PALETTE[0]);
   useEffect(() => {
     if (!state?.ok) return;
     if (onDone) onDone();
@@ -33,13 +45,7 @@ export function TagForm({ groupId, groups, tag, onDone }: {
         title="Punkty tagu: ujemne za błędy, dodatnie za dobre nawyki" aria-label="Punkty"
         defaultValue={tag && tag.points !== 0 ? tag.points : undefined} />
       <input type="hidden" name="color" value={color} />
-      <span className="flex gap-1" role="radiogroup" aria-label="Kolor">
-        {PALETTE.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={color === c} onClick={() => setColor(c)}
-            className={`h-5 w-5 rounded-full ${color === c ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
-            style={{ backgroundColor: c }} title={c} />
-        ))}
-      </span>
+      <ColorPicker color={color} onChange={setColor} />
       {tag ? (
         <select name="groupId" className="input w-40" defaultValue={tag.groupId ?? ""}>
           {groups.map((g) => (

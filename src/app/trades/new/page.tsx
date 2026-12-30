@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { ReviewButton } from "@/components/review-button";
 import { TradeForm } from "@/components/trade-form";
 import { getCurrency, listBrokers, listInstruments, listTagGroups } from "@/lib/data";
 
@@ -8,7 +9,10 @@ export const metadata: Metadata = { title: "Nowe zagranie" };
 export default function NewTradePage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Nowe zagranie</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Nowe zagranie</h1>
+        <ReviewButton />
+      </div>
       <Suspense fallback={<p className="text-slate-500">Wczytywanie…</p>}>
         <NewTrade />
       </Suspense>

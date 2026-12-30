@@ -43,6 +43,13 @@
       "when": 1797427698814,
       "tag": "0005_brokers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798555665243,
+      "tag": "0006_thoughts",
+      "breakpoints": true
     }
   ]
 }
