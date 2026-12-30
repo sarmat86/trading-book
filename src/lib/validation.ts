@@ -7,6 +7,7 @@ import {
   type InstrumentType,
 } from "@/db/schema";
 import type { Leg } from "./legs";
+import { parseXUrl } from "./x-post";
 
 export type FieldErrors = Record<string, string>;
 export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors };
@@ -15,6 +16,10 @@ const str = (fd: FormData, key: string) => {
   const v = fd.get(key);
   return typeof v === "string" ? v.trim() : "";
 };
+
+const readTagIds = (fd: FormData) => [
+  ...new Set(fd.getAll("tagIds").map(Number).filter((n) => Number.isInteger(n) && n > 0)),
+];
 
 /** Parses a decimal typed with a dot or a Polish comma; "" → null. */
 export function parseDecimal(raw: string): number | null | "invalid" {
@@ -150,14 +155,7 @@ export function parseTradeForm(fd: FormData): Parsed<TradeInput> {
     errors.rating = "Ocena musi być od 1 do 5.";
 
   const description = str(fd, "description") || null;
-  const tagIds = [
-    ...new Set(
-      fd
-        .getAll("tagIds")
-        .map((v) => Number(v))
-        .filter((n) => Number.isInteger(n) && n > 0),
-    ),
-  ];
+  const tagIds = readTagIds(fd);
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, data: { instrumentId, brokerId, direction, rating, description, tagIds, legs } };
@@ -213,4 +211,42 @@ export function parseTagPoints(value: string): number | "invalid" {
   if (!/^[+-]?\d+$/.test(text)) return "invalid";
   const n = Number(text);
   return Math.abs(n) > MAX_TAG_POINTS ? "invalid" : n;
+}
+
+export type ThoughtInput = {
+  xPostId: string | null;
+  url: string | null;
+  author: string | null;
+  handle: string | null;
+  postedOn: string | null;
+  text: string;
+  comment: string | null;
+  starred: boolean;
+  tagIds: number[];
+};
+
+/** The link is optional: a thought can also be typed in or be just an image. */
+export function parseThoughtForm(fd: FormData): Parsed<ThoughtInput> {
+  const errors: FieldErrors = {};
+  const rawUrl = str(fd, "url");
+  const link = rawUrl ? parseXUrl(rawUrl) : null;
+  if (rawUrl && !link) errors.url = "To nie wygląda na link do wpisu na X.";
+  const postedOn = str(fd, "postedOn") || null;
+  if (postedOn && !/^\d{4}-\d{2}-\d{2}$/.test(postedOn)) errors.postedOn = "Nieprawidłowa data.";
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    data: {
+      xPostId: link?.postId ?? null,
+      url: link?.url ?? null,
+      author: str(fd, "author") || null,
+      handle: str(fd, "handle").replace(/^@/, "") || null,
+      postedOn,
+      // Browsers send textarea line breaks as CRLF.
+      text: str(fd, "text").replace(/\r\n/g, "\n"),
+      comment: str(fd, "comment").replace(/\r\n/g, "\n") || null,
+      starred: str(fd, "starred") === "true",
+      tagIds: readTagIds(fd),
+    },
+  };
 }

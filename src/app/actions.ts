@@ -2,8 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import path from "node:path";
-import { and, eq, inArray, isNull, max, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb, uploadPath, UPLOADS_DIR } from "@/db";
@@ -14,14 +13,27 @@ import {
   settings,
   tagGroups,
   tags,
+  thoughtImages,
+  thoughts,
+  thoughtTagLinks,
+  thoughtTags,
   trades,
   tradeLegs,
   tradeTags,
 } from "@/db/schema";
 import { legTotals } from "@/lib/legs";
-import { getTrade, listInstruments, openTradeIds, tradeIdForPosition } from "@/lib/queries";
+import {
+  getTrade,
+  listInstruments,
+  listThoughts,
+  openTradeIds,
+  thoughtIdForPost,
+  tradeIdForPosition,
+} from "@/lib/queries";
 import { readPositionScreenshot, ReaderError } from "@/lib/read-screenshot";
 import { matchInstrument, type ImportResult, type ImportTrade } from "@/lib/screenshot-import";
+import { pickForReview, type Thought } from "@/lib/thoughts";
+import { fetchXPost, parseXUrl, XPostError, type XPost } from "@/lib/x-post";
 import {
   ALLOWED_IMAGE_TYPES,
   legToForm,
@@ -29,6 +41,7 @@ import {
   MAX_TAG_POINTS,
   parseInstrumentForm,
   parseTagPoints,
+  parseThoughtForm,
   parseTradeForm,
   type FieldErrors,
 } from "@/lib/validation";
@@ -222,11 +235,9 @@ export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionSta
   // The trade's own prices, size, times and profit are totals of its parts.
   const values = { ...meta, ...legTotals(legs) };
 
-  const files = fd.getAll("screenshots").filter((f): f is File => f instanceof File && f.size > 0);
-  for (const f of files) {
-    if (!ALLOWED_IMAGE_TYPES[f.type]) return { error: `Plik ${f.name}: dozwolone są obrazy PNG, JPG, WEBP i GIF.` };
-    if (f.size > MAX_SCREENSHOT_BYTES) return { error: `Plik ${f.name} jest większy niż 15 MB.` };
-  }
+  const files = imageFiles(fd);
+  const fileError = imageError(files);
+  if (fileError) return { error: fileError };
   const removeIds = fd.getAll("removeScreenshot").map(String);
 
   const db = getDb();
@@ -245,14 +256,7 @@ export async function saveTrade(_: ActionState, fd: FormData): Promise<ActionSta
   }
 
   // Write files first; the database rows then point at files that exist.
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
-  const saved: { id: string; fileName: string; mimeType: string }[] = [];
-  for (const f of files) {
-    const shotId = randomUUID();
-    const fileName = `${shotId}.${ALLOWED_IMAGE_TYPES[f.type]}`;
-    await fs.writeFile(uploadPath(fileName), Buffer.from(await f.arrayBuffer()));
-    saved.push({ id: shotId, fileName, mimeType: f.type });
-  }
+  const saved = await storeImages(files);
 
   let removedFiles: string[] = [];
   db.transaction((tx) => {
@@ -292,6 +296,30 @@ export async function deleteTrade(fd: FormData) {
   await removeFiles(files.map((f) => f.fileName));
   revalidateAll();
   redirect("/");
+}
+
+const imageFiles = (fd: FormData) =>
+  fd.getAll("screenshots").filter((f): f is File => f instanceof File && f.size > 0);
+
+function imageError(files: File[]): string | null {
+  for (const f of files) {
+    if (!ALLOWED_IMAGE_TYPES[f.type]) return `Plik ${f.name}: dozwolone są obrazy PNG, JPG, WEBP i GIF.`;
+    if (f.size > MAX_SCREENSHOT_BYTES) return `Plik ${f.name} jest większy niż 15 MB.`;
+  }
+  return null;
+}
+
+/** Writes uploaded images to disk under new random names. */
+async function storeImages(files: File[]) {
+  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+  const saved: { id: string; fileName: string; mimeType: string }[] = [];
+  for (const f of files) {
+    const imageId = randomUUID();
+    const fileName = `${imageId}.${ALLOWED_IMAGE_TYPES[f.type]}`;
+    await fs.writeFile(uploadPath(fileName), Buffer.from(await f.arrayBuffer()));
+    saved.push({ id: imageId, fileName, mimeType: f.type });
+  }
+  return saved;
 }
 
 async function removeFiles(fileNames: string[]) {
@@ -369,6 +397,129 @@ export async function addInstrumentFromImport(fd: FormData): Promise<{ error: st
     if (isUniqueError(e)) return { error: `Instrument ${parsed.data.symbol} już istnieje.` };
     throw e;
   }
+}
+
+// ---------- Thoughts ----------
+
+export type LoadedPost = { error: string; existingId?: number } | { post: XPost };
+
+/** Reads a post from X by its link. Nothing is saved; the user confirms in the form. */
+export async function loadXPost(rawUrl: string, thoughtId: number | null): Promise<LoadedPost> {
+  const link = parseXUrl(String(rawUrl));
+  if (!link) return { error: "To nie wygląda na link do wpisu na X, np. https://x.com/autor/status/123." };
+  const existingId = thoughtIdForPost(getDb(), link.postId);
+  if (existingId && existingId !== thoughtId) return { error: "Masz już ten wpis w bibliotece.", existingId };
+  try {
+    return { post: await fetchXPost(link) };
+  } catch (e) {
+    if (e instanceof XPostError) return { error: e.message };
+    throw e;
+  }
+}
+
+export async function saveThought(_: ActionState, fd: FormData): Promise<ActionState> {
+  const parsed = parseThoughtForm(fd);
+  if (!parsed.ok) return { errors: parsed.errors, error: "Popraw zaznaczone pola." };
+  const { tagIds, ...values } = parsed.data;
+  const files = imageFiles(fd);
+  const fileError = imageError(files);
+  if (fileError) return { error: fileError };
+  const removeIds = fd.getAll("removeScreenshot").map(String);
+
+  const db = getDb();
+  let thoughtId = id(fd);
+  if (thoughtId && !db.select({ id: thoughts.id }).from(thoughts).where(eq(thoughts.id, thoughtId)).get())
+    return { error: "Ta myśl już nie istnieje." };
+  const duplicate = values.xPostId ? thoughtIdForPost(db, values.xPostId) : null;
+  if (duplicate && duplicate !== thoughtId) return { error: "Masz już ten wpis w bibliotece." };
+  const kept = thoughtId
+    ? db.select({ id: thoughtImages.id }).from(thoughtImages).where(eq(thoughtImages.thoughtId, thoughtId)).all()
+        .filter((i) => !removeIds.includes(i.id)).length
+    : 0;
+  if (!values.text && files.length + kept === 0) return { error: "Wpisz treść albo dodaj zrzut ekranu." };
+
+  const saved = await storeImages(files);
+  let removedFiles: string[] = [];
+  db.transaction((tx) => {
+    if (thoughtId) {
+      tx.update(thoughts).set(values).where(eq(thoughts.id, thoughtId)).run();
+      tx.delete(thoughtTagLinks).where(eq(thoughtTagLinks.thoughtId, thoughtId)).run();
+    } else {
+      thoughtId = tx.insert(thoughts).values(values).returning({ id: thoughts.id }).get().id;
+    }
+    if (tagIds.length)
+      tx.insert(thoughtTagLinks).values(tagIds.map((tagId) => ({ thoughtId: thoughtId!, tagId }))).run();
+    if (removeIds.length) {
+      const where = and(eq(thoughtImages.thoughtId, thoughtId!), inArray(thoughtImages.id, removeIds));
+      removedFiles = tx.select({ fileName: thoughtImages.fileName }).from(thoughtImages).where(where).all().map((r) => r.fileName);
+      tx.delete(thoughtImages).where(where).run();
+    }
+    if (saved.length) {
+      const last = tx.select({ p: max(thoughtImages.position) }).from(thoughtImages).where(eq(thoughtImages.thoughtId, thoughtId!)).get();
+      const start = (last?.p ?? -1) + 1;
+      tx.insert(thoughtImages).values(saved.map((s, i) => ({ ...s, thoughtId: thoughtId!, position: start + i }))).run();
+    }
+  });
+  await removeFiles(removedFiles);
+
+  revalidateAll();
+  redirect("/thoughts");
+}
+
+export async function deleteThought(fd: FormData) {
+  const thoughtId = id(fd);
+  if (!thoughtId) return;
+  const db = getDb();
+  const files = db.select({ fileName: thoughtImages.fileName }).from(thoughtImages).where(eq(thoughtImages.thoughtId, thoughtId)).all();
+  db.delete(thoughts).where(eq(thoughts.id, thoughtId)).run();
+  await removeFiles(files.map((f) => f.fileName));
+  revalidateAll();
+  redirect("/thoughts");
+}
+
+export async function setThoughtStarred(fd: FormData) {
+  const thoughtId = id(fd);
+  if (!thoughtId) return;
+  getDb().update(thoughts).set({ starred: str(fd, "starred") === "true" }).where(eq(thoughts.id, thoughtId)).run();
+  revalidateAll();
+}
+
+export async function saveThoughtTag(_: unknown, fd: FormData): Promise<{ ok?: boolean; error?: string; id?: number } | null> {
+  const name = str(fd, "name");
+  if (!name) return { error: "Podaj nazwę tagu." };
+  const color = /^#[0-9a-f]{6}$/i.test(str(fd, "color")) ? str(fd, "color") : "#64748b";
+  const db = getDb();
+  let tagId = id(fd);
+  try {
+    if (tagId) db.update(thoughtTags).set({ name, color }).where(eq(thoughtTags.id, tagId)).run();
+    else tagId = db.insert(thoughtTags).values({ name, color }).returning({ id: thoughtTags.id }).get().id;
+  } catch (e) {
+    if (isUniqueError(e)) return { error: `Tag „${name}” już istnieje.` };
+    throw e;
+  }
+  revalidateAll();
+  return { ok: true, id: tagId };
+}
+
+export async function deleteThoughtTag(fd: FormData) {
+  const tagId = id(fd);
+  if (!tagId) return;
+  // Thoughts stay; only the label is taken off them.
+  getDb().delete(thoughtTags).where(eq(thoughtTags.id, tagId)).run();
+  revalidateAll();
+}
+
+/** A few thoughts to read before a trade. */
+export async function startReview(): Promise<Thought[]> {
+  return pickForReview(listThoughts(getDb()));
+}
+
+/** Notes that a thought was shown, so the next review starts with others. */
+export async function markReviewed(thoughtId: number) {
+  if (!Number.isInteger(thoughtId)) return;
+  const now = new Date().toISOString();
+  // updatedAt is about edits, so it keeps its value.
+  getDb().update(thoughts).set({ lastReviewedAt: now, updatedAt: sql`${thoughts.updatedAt}` }).where(eq(thoughts.id, thoughtId)).run();
 }
 
 // ---------- Settings ----------

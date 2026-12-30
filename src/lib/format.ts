@@ -27,6 +27,11 @@ export function formatDateTime(value: string | null | undefined) {
   return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : value;
 }
 
+/** "2026-12-15" → "15.12.2026". */
+export function formatDate(value: string) {
+  return value.split("-").reverse().join(".");
+}
+
 export function resultClass(value: number | null | undefined) {
   if (value == null || value === 0) return "text-slate-500";
   return value > 0 ? "text-emerald-600" : "text-rose-600";

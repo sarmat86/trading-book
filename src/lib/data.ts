@@ -36,3 +36,13 @@ export async function getTrade(id: number) {
   await connection();
   return q.getTrade(getDb(), id);
 }
+
+export async function listThoughts() {
+  await connection();
+  return q.listThoughts(getDb());
+}
+
+export async function listThoughtTags() {
+  await connection();
+  return q.listThoughtTags(getDb());
+}

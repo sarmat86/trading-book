@@ -23,7 +23,7 @@ export function Gallery({ ids }: { ids: string[] }) {
           <button key={id} type="button" onClick={() => setOpen(i)}
             className="overflow-hidden rounded-md border border-slate-200 hover:border-slate-400">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/screenshots/${id}`} alt={`Screenshot ${i + 1}`} className="w-full" />
+            <img src={`/screenshots/${id}`} alt={`Screenshot ${i + 1}`} loading="lazy" className="w-full" />
           </button>
         ))}
       </div>

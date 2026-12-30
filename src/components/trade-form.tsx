@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { saveTrade } from "@/app/actions";
 import type { TagGroupWithTags } from "@/lib/queries";
-import { ALLOWED_IMAGE_TYPES, legToForm, MAX_SCREENSHOT_BYTES } from "@/lib/validation";
+import { legToForm } from "@/lib/validation";
 import type { Leg } from "@/lib/legs";
+import { ImageField, useImageField } from "./image-field";
 import { emptyLeg, LegsEditor, type LegForm } from "./legs-editor";
 import { TagPicker } from "./tag-picker";
 
@@ -63,43 +64,12 @@ export function TradeForm({
   const [rating, setRating] = useState<number | null>(trade?.rating ?? null);
   const [description, setDescription] = useState(trade?.description ?? "");
   const [tagIds, setTagIds] = useState<number[]>(trade?.tagIds ?? []);
-  const [files, setFiles] = useState<{ file: File; url: string }[]>(() =>
-    (initialFiles ?? []).map((file) => ({ file, url: URL.createObjectURL(file) })),
-  );
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<string[]>([]);
+  const images = useImageField(initialFiles);
 
   const instrument = instruments.find((i) => String(i.id) === instrumentId);
 
-  const addFiles = useCallback((list: Iterable<File>) => {
-    const ok: File[] = [];
-    for (const f of list) {
-      if (!ALLOWED_IMAGE_TYPES[f.type]) setFileError(`${f.name || "Plik"}: dozwolone są obrazy PNG, JPG, WEBP i GIF.`);
-      else if (f.size > MAX_SCREENSHOT_BYTES) setFileError(`${f.name}: plik większy niż 15 MB.`);
-      else ok.push(f.name ? f : new File([f], `screenshot-${Date.now()}.png`, { type: f.type }));
-    }
-    if (ok.length) {
-      setFileError(null);
-      setFiles((prev) => [...prev, ...ok.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
-    }
-  }, []);
-
-  // Ctrl+V anywhere on the page adds a screenshot from the clipboard.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const images = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-      if (images.length) {
-        e.preventDefault();
-        addFiles(images);
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [addFiles]);
-
   const submit = (fd: FormData) => {
-    for (const f of files) fd.append("screenshots", f.file);
-    for (const id of removed) fd.append("removeScreenshot", id);
+    images.appendTo(fd);
     return formAction(fd);
   };
 
@@ -201,36 +171,7 @@ export function TradeForm({
 
       <section className="card space-y-3 p-4">
         <h2 className="font-medium">Screenshoty</h2>
-        <label
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
-          className="flex cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 hover:border-slate-400 hover:bg-slate-50">
-          <span>Przeciągnij obrazy tutaj, wklej ze schowka (Ctrl+V) albo kliknij, żeby wybrać pliki.</span>
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="sr-only"
-            onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
-        </label>
-        {fileError && <p className="text-sm text-rose-600">{fileError}</p>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {trade?.screenshots.map((s) => {
-            const isRemoved = removed.includes(s.id);
-            return (
-              <figure key={s.id} className={`relative overflow-hidden rounded-md border border-slate-200 ${isRemoved ? "opacity-30" : ""}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/screenshots/${s.id}`} alt="" className="aspect-video w-full object-cover" />
-                <button type="button" className="absolute top-1 right-1 rounded bg-white/90 px-2 py-0.5 text-xs shadow"
-                  onClick={() => setRemoved((r) => (isRemoved ? r.filter((x) => x !== s.id) : [...r, s.id]))}>
-                  {isRemoved ? "Przywróć" : "Usuń"}
-                </button>
-              </figure>
-            );
-          })}
-          {files.map((f) => (
-            <FilePreview key={f.url} name={f.file.name} url={f.url} onRemove={() => {
-              URL.revokeObjectURL(f.url);
-              setFiles((fs) => fs.filter((x) => x.url !== f.url));
-            }} />
-          ))}
-        </div>
+        <ImageField field={images} existing={trade?.screenshots ?? []} />
       </section>
 
       <div className="flex items-center gap-3">
@@ -241,18 +182,5 @@ export function TradeForm({
         {state?.error && <p role="alert" className="text-sm text-rose-600">{state.error}</p>}
       </div>
     </form>
-  );
-}
-
-function FilePreview({ name, url, onRemove }: { name: string; url: string; onRemove: () => void }) {
-  return (
-    <figure className="relative overflow-hidden rounded-md border border-emerald-300">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={name} className="aspect-video w-full object-cover" />
-      <span className="absolute bottom-1 left-1 rounded bg-emerald-600 px-1.5 text-[10px] text-white">nowy</span>
-      <button type="button" className="absolute top-1 right-1 rounded bg-white/90 px-2 py-0.5 text-xs shadow" onClick={onRemove}>
-        Usuń
-      </button>
-    </figure>
   );
 }
